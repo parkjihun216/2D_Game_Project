@@ -1,8 +1,9 @@
 import unittest
+from math import atan2, cos, sin
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from pico2d import SDL_KEYDOWN, SDL_KEYUP, SDLK_j, SDLK_l, SDLK_u
+from pico2d import SDL_KEYDOWN, SDL_KEYUP, SDLK_i, SDLK_j, SDLK_l, SDLK_u, SDLK_RIGHT
 
 from monsters import Monster
 from arrow_rain import ArrowRain, RainBolt
@@ -53,6 +54,82 @@ class VesperTests(unittest.TestCase):
         self.tap(SDLK_u)
         self.player.update(.22)
         self.assertEqual(len(self.player.arrows), 1)
+
+    def test_fan_hits_separate_targets_in_both_directions_and_forms(self):
+        p = self.player
+        for direction in (-1, 1):
+            for empowered in (False, True):
+                with self.subTest(direction=direction, empowered=empowered):
+                    p.face_dir = direction
+                    p.demon_remaining = 10 if empowered else 0
+                    angles = (-.63, -.42, -.21, 0, .21, .42, .63) if empowered else (
+                        -.42, -.21, 0, .21, .42)
+                    origin_x, origin_y = p.x + direction * 42, p.y + 124
+                    p.enemies = [Monster(None, origin_x + direction * 650 * cos(angle),
+                                         origin_y + 650 * sin(angle)) for angle in angles]
+                    behind = Monster(None, p.x - direction * 300, origin_y)
+                    p.enemies.append(behind)
+                    self.tap(SDLK_i)
+                    p.update(.17)
+                    self.assertFalse(p.arrows)
+                    p.update(.05)
+                    self.assertEqual(len(p.arrows), len(angles))
+                    for arrow, angle in zip(p.arrows, angles):
+                        self.assertAlmostEqual(atan2(arrow.vy, direction * arrow.vx), angle)
+                    p.update(1.2)
+                    self.assertEqual([enemy.health for enemy in p.enemies[:-1]],
+                                     [100 - (30 if empowered else 26)] * len(angles))
+                    self.assertEqual(behind.health, behind.MAX_HEALTH)
+                    self.assertFalse(p.arrows)
+
+    def test_fan_ignores_repeat_and_other_shots_until_animation_finishes(self):
+        p = self.player
+        down = SimpleNamespace(type=SDL_KEYDOWN, key=SDLK_i)
+        p.handle_event(down)
+        self.tap(SDLK_u)
+        p.update(.22)
+        self.assertEqual(len(p.arrows), 5)
+        p.update(.2)
+        p.handle_event(down)
+        self.assertIsNone(p.shot_time)
+        self.assertEqual(len(p.arrows), 5)
+        p.handle_event(SimpleNamespace(type=SDL_KEYUP, key=SDLK_i))
+        self.tap(SDLK_i)
+        self.assertEqual(p.shot_time, 0)
+        p.clear_stage_attacks()
+        p.update(.5)
+        self.assertFalse(p.arrows)
+        self.assertIsNone(p.shot_time)
+        self.tap(SDLK_u)
+        p.update(.22)
+        self.assertEqual(len(p.arrows), 1)
+
+    def test_fan_can_fire_while_moving_and_airborne(self):
+        p = self.player
+        p.handle_event(SimpleNamespace(type=SDL_KEYDOWN, key=SDLK_RIGHT))
+        self.tap(SDLK_j)
+        p.update(.2)
+        x, y = p.x, p.y
+        self.tap(SDLK_i)
+        p.update(.22)
+        self.assertGreater(p.x, x)
+        self.assertGreater(p.y, y)
+        self.assertEqual(len(p.arrows), 5)
+
+    def test_fan_is_blocked_during_rain_aim_and_after_death(self):
+        p = self.player
+        self.tap(SDLK_l)
+        self.tap(SDLK_l)
+        self.tap(SDLK_i)
+        p.update(.22)
+        self.assertTrue(p.rain.aiming)
+        self.assertIsNone(p.shot_time)
+        self.assertFalse(p.arrows)
+        p.clear_stage_attacks()
+        p.health = 0
+        self.tap(SDLK_i)
+        p.update(.22)
+        self.assertFalse(p.arrows)
 
     def test_second_press_charges_once_and_rain_leaves_burning_ground(self):
         p = self.player

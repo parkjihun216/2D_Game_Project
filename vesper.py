@@ -96,6 +96,7 @@ class Vesper(Character):
     HUMAN_SHEET = 'assets/vesper/human.png'
     DEMON_SHEET = 'assets/vesper/demon.png'
     SHOT_INTERVAL = 0.095
+    FAN_ANGLE_STEP = .21
     CELL = 320
 
     def __init__(self, *args, **kwargs):
@@ -103,6 +104,7 @@ class Vesper(Character):
         self.arrows = []
         self.shot_time = None
         self.shot_facing = self.face_dir
+        self.shot_is_fan = False
         self.rain = None
 
     def _load_images(self):
@@ -118,12 +120,13 @@ class Vesper(Character):
     def clear_stage_attacks(self):
         super().clear_stage_attacks()
         self.shot_time = None
+        self.shot_is_fan = False
         self.arrows.clear()
         self.rain = None
 
     def handle_event(self, event):
         if event.type in (SDL_KEYDOWN, SDL_KEYUP):
-            if event.key in (SDLK_i, SDLK_o, SDLK_k):
+            if event.key in (SDLK_o, SDLK_k):
                 return
             if event.key == SDLK_l and event.type == SDL_KEYDOWN and self.demon_remaining > 0:
                 if event.key not in self.pressed_keys:
@@ -132,12 +135,14 @@ class Vesper(Character):
                         self.shot_time = None
                         self.rain = ArrowRain(self.face_dir)
                 return
-            if event.key == SDLK_u and event.type == SDL_KEYDOWN:
+            if event.key in (SDLK_u, SDLK_i) and event.type == SDL_KEYDOWN:
                 if event.key not in self.pressed_keys:
                     self.pressed_keys.append(event.key)
-                    if self.shot_time is None and not (self.rain and self.rain.aiming):
+                    if (self.health > 0 and self.shot_time is None
+                            and not (self.rain and self.rain.aiming)):
                         self.shot_time = 0.0
                         self.shot_facing = self.face_dir
+                        self.shot_is_fan = event.key == SDLK_i
                 return
         super().handle_event(event)
 
@@ -151,9 +156,16 @@ class Vesper(Character):
         target = min(targets, key=lambda enemy: abs(enemy.x - x), default=None)
         angle = atan2(target.y - y, abs(target.x - x)) if target else 0.0
         empowered = self.demon_remaining > 0
-        for spread in ((-.085, 0, .085) if empowered else (0,)):
+        if self.shot_is_fan:
+            half_count = 3 if empowered else 2
+            spreads = [i * self.FAN_ANGLE_STEP for i in range(-half_count, half_count + 1)]
+            damage = 30 if empowered else 26
+        else:
+            spreads = (-.085, 0, .085) if empowered else (0,)
+            damage = 22 if empowered else 30
+        for spread in spreads:
             self.arrows.append(SpiritArrow(x, y, direction * 1060 * cos(angle + spread),
-                                          1060 * sin(angle + spread), 22 if empowered else 30))
+                                          1060 * sin(angle + spread), damage))
 
     def _update_step(self, dt):
         super()._update_step(dt)
