@@ -52,6 +52,7 @@ class SpiritArrow:
     vy: float
     damage: int
     remaining: float = 1100
+    scale: float = 1.0
 
     def advance(self, dt, enemies):
         speed = hypot(self.vx, self.vy)
@@ -64,7 +65,7 @@ class SpiritArrow:
             ex, ey = enemy.x - self.x, enemy.y - self.y
             along = ex * dx + ey * dy
             across = ex * dy - ey * dx
-            radius = enemy.HIT_RADIUS + 4
+            radius = enemy.HIT_RADIUS + 4 * self.scale
             if abs(across) > radius:
                 continue
             half_chord = (radius ** 2 - across ** 2) ** .5
@@ -82,13 +83,15 @@ class SpiritArrow:
     def draw(self):
         speed = hypot(self.vx, self.vy)
         dx, dy = self.vx / speed, self.vy / speed
-        tail_x, tail_y = self.x - 60 * dx, self.y - 60 * dy
+        length, width = 60 * self.scale, 3 * self.scale
+        head_length, head_width = 11 * self.scale, 5 * self.scale
+        tail_x, tail_y = self.x - length * dx, self.y - length * dy
         draw_line(tail_x, tail_y, self.x, self.y, 234, 201, 255)
         for side in (-1, 1):
-            draw_line(tail_x - dy * side * 3, tail_y + dx * side * 3,
+            draw_line(tail_x - dy * side * width, tail_y + dx * side * width,
                       self.x, self.y, 180, 77, 255)
-            draw_line(self.x, self.y, self.x - 11 * dx - 5 * side * dy,
-                      self.y - 11 * dy + 5 * side * dx, 246, 220, 255)
+            draw_line(self.x, self.y, self.x - head_length * dx - head_width * side * dy,
+                      self.y - head_length * dy + head_width * side * dx, 246, 220, 255)
 
 
 class Vesper(Character):
@@ -157,7 +160,7 @@ class Vesper(Character):
         angle = atan2(target.y - y, abs(target.x - x)) if target else 0.0
         empowered = self.demon_remaining > 0
         if self.shot_is_fan:
-            half_count = 3 if empowered else 2
+            half_count = 4 if empowered else 3
             spreads = [i * self.FAN_ANGLE_STEP for i in range(-half_count, half_count + 1)]
             damage = 30 if empowered else 26
         else:
@@ -165,7 +168,8 @@ class Vesper(Character):
             damage = 22 if empowered else 30
         for spread in spreads:
             self.arrows.append(SpiritArrow(x, y, direction * 1060 * cos(angle + spread),
-                                          1060 * sin(angle + spread), damage))
+                                          1060 * sin(angle + spread), damage,
+                                          scale=1.4 if self.shot_is_fan else 1.0))
 
     def _update_step(self, dt):
         super()._update_step(dt)

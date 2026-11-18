@@ -62,8 +62,8 @@ class VesperTests(unittest.TestCase):
                 with self.subTest(direction=direction, empowered=empowered):
                     p.face_dir = direction
                     p.demon_remaining = 10 if empowered else 0
-                    angles = (-.63, -.42, -.21, 0, .21, .42, .63) if empowered else (
-                        -.42, -.21, 0, .21, .42)
+                    angles = (-.84, -.63, -.42, -.21, 0, .21, .42, .63, .84) if empowered else (
+                        -.63, -.42, -.21, 0, .21, .42, .63)
                     origin_x, origin_y = p.x + direction * 42, p.y + 124
                     p.enemies = [Monster(None, origin_x + direction * 650 * cos(angle),
                                          origin_y + 650 * sin(angle)) for angle in angles]
@@ -88,11 +88,11 @@ class VesperTests(unittest.TestCase):
         p.handle_event(down)
         self.tap(SDLK_u)
         p.update(.22)
-        self.assertEqual(len(p.arrows), 5)
+        self.assertEqual(len(p.arrows), 7)
         p.update(.2)
         p.handle_event(down)
         self.assertIsNone(p.shot_time)
-        self.assertEqual(len(p.arrows), 5)
+        self.assertEqual(len(p.arrows), 7)
         p.handle_event(SimpleNamespace(type=SDL_KEYUP, key=SDLK_i))
         self.tap(SDLK_i)
         self.assertEqual(p.shot_time, 0)
@@ -114,7 +114,7 @@ class VesperTests(unittest.TestCase):
         p.update(.22)
         self.assertGreater(p.x, x)
         self.assertGreater(p.y, y)
-        self.assertEqual(len(p.arrows), 5)
+        self.assertEqual(len(p.arrows), 7)
 
     def test_fan_is_blocked_during_rain_aim_and_after_death(self):
         p = self.player
