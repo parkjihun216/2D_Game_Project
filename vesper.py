@@ -1,11 +1,12 @@
 from dataclasses import dataclass
 from math import atan2, cos, hypot, sin, tau
 
-from pico2d import SDL_KEYDOWN, SDL_KEYUP, SDLK_i, SDLK_k, SDLK_l, SDLK_o, SDLK_u, draw_line, load_image
+from pico2d import SDL_KEYDOWN, SDL_KEYUP, SDLK_i, SDLK_j, SDLK_k, SDLK_l, SDLK_o, SDLK_u, draw_line, load_image
 
 from character import Character
 from arrow_rain import ArrowRain
 from trigger_shockwave import TriggerShockwave
+from eclipse_hunt import EclipseHunt
 
 
 class AmethystAwakening(TriggerShockwave):
@@ -109,6 +110,10 @@ class Vesper(Character):
         self.shot_facing = self.face_dir
         self.shot_is_fan = False
         self.rain = None
+        self.eclipse = None
+        self.eclipse_cooldown = 0.0
+        self.hitstop_remaining = 0.0
+        self.shake_remaining = 0.0
 
     def _load_images(self):
         self.images = {
@@ -126,10 +131,52 @@ class Vesper(Character):
         self.shot_is_fan = False
         self.arrows.clear()
         self.rain = None
+        self.eclipse = None
+        self.eclipse_cooldown = 0.0
+        self.hitstop_remaining = self.shake_remaining = 0.0
+
+    def eclipse_impact(self):
+        if self.eclipse and not self.eclipse.impact_played:
+            self.eclipse.impact_played = True
+            self.hitstop_remaining = .045
+            self.shake_remaining = .20
+
+    def advance_feedback(self, dt):
+        self.shake_remaining = max(0, self.shake_remaining - dt)
+        paused = min(dt, self.hitstop_remaining)
+        self.hitstop_remaining -= paused
+        return dt - paused
+
+    def take_damage(self, amount):
+        if self.eclipse and self.eclipse.controlling and self.eclipse.evading:
+            return
+        super().take_damage(amount)
+        if self.health <= 0:
+            self.clear_stage_attacks()
 
     def handle_event(self, event):
         if event.type in (SDL_KEYDOWN, SDL_KEYUP):
-            if event.key in (SDLK_o, SDLK_k):
+            if event.key == SDLK_o:
+                if event.type == SDL_KEYUP:
+                    if event.key in self.pressed_keys:
+                        self.pressed_keys.remove(event.key)
+                elif event.key not in self.pressed_keys:
+                    self.pressed_keys.append(event.key)
+                    if (self.health > 0 and self.eclipse is None and self.eclipse_cooldown <= 1e-10
+                            and not (self.rain and self.rain.aiming)):
+                        self.shot_time = None
+                        self.eclipse = EclipseHunt(self)
+                        self.eclipse_cooldown = EclipseHunt.COOLDOWN
+                        self.fall()
+                        self._set_frame(2)
+                        self.velocity_y = 0
+                return
+            if event.key == SDLK_k:
+                return
+            if (self.eclipse and self.eclipse.controlling and event.type == SDL_KEYDOWN
+                    and event.key in (SDLK_u, SDLK_i, SDLK_j, SDLK_l)):
+                if event.key not in self.pressed_keys:
+                    self.pressed_keys.append(event.key)
                 return
             if event.key == SDLK_l and event.type == SDL_KEYDOWN and self.demon_remaining > 0:
                 if event.key not in self.pressed_keys:
@@ -172,7 +219,11 @@ class Vesper(Character):
                                           scale=1.4 if self.shot_is_fan else 1.0))
 
     def _update_step(self, dt):
-        super()._update_step(dt)
+        self.eclipse_cooldown = max(0, self.eclipse_cooldown - dt)
+        if not (self.eclipse and self.eclipse.controlling):
+            super()._update_step(dt)
+        if self.eclipse and self.eclipse.update(dt, self):
+            self.eclipse = None
         if self.rain and self.rain.update(dt, self):
             self.rain = None
         self.arrows = [arrow for arrow in self.arrows if arrow.advance(dt, self.enemies)]
@@ -203,7 +254,9 @@ class Vesper(Character):
     def draw(self):
         if self.shockwave is not None:
             self.shockwave.draw_wings(self.images['wings'], self.x, self.y + 105)
-        if self.rain and self.rain.aiming:
+        if self.eclipse and self.eclipse.controlling:
+            self.eclipse.draw_archer(self)
+        elif self.rain and self.rain.aiming:
             self.rain.draw_archer(self, self.images['skyshot'])
         else:
             self._draw_body()
@@ -216,3 +269,5 @@ class Vesper(Character):
             arrow.draw()
         if self.rain:
             self.rain.draw_effects(self.images['witchfire'], self.images['rain_arrow'])
+        if self.eclipse:
+            self.eclipse.draw_effects(self)

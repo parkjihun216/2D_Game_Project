@@ -66,3 +66,8 @@ class PlayerHUD:
                 x = self.MARGIN + (left + width / 2) * scale
                 image.clip_draw(left, 0, width, image.h, x, y, width * scale, height)
         self._draw_round_status()
+        cooldown = getattr(player, 'eclipse_cooldown', None)
+        if cooldown is not None:
+            label = f'O  월식 사냥  {cooldown:.1f}s' if cooldown > .05 else 'O  월식 사냥  준비'
+            self.stage_font.draw(self.MARGIN + 16, y - height / 2 - 21, label,
+                                 (174, 139, 202) if cooldown > .05 else (238, 204, 255))

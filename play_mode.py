@@ -1,3 +1,7 @@
+from ctypes import byref
+from math import sin
+
+import pico2d.pico2d as canvas
 from pico2d import (
     get_events, SDL_QUIT, SDL_KEYDOWN, SDL_KEYUP, SDLK_ESCAPE, SDLK_p, SDLK_SPACE,
     SDL_PumpEvents, SDL_HasEvent,
@@ -6,6 +10,7 @@ from pico2d import (
 from background import Background, JungleBackground
 from boss_stage import DemonVergil, SealedSanctum, VergilIntro
 from character import Character
+from vesper import Vesper
 from lava_torrent import LavaTorrent
 from ember_wisp import EmberWisp
 from monsters import BellExecutioner, ChainHound, ChoirShade, Gargoyle
@@ -139,10 +144,31 @@ def update(delta_time):
             intro.close()
             intro = None
         return
-    game_world.update(delta_time)
+    if isinstance(character, Vesper):
+        delta_time = character.advance_feedback(delta_time)
+    if delta_time > 0:
+        game_world.update(delta_time)
     if hud.stage == 3 and character.enemies[0].form == 'transforming':
         hud.pause_timer()
         intro = VergilIntro(transformation=True)
+
+
+def _render_world():
+    if not isinstance(character, Vesper) or character.shake_remaining <= 0:
+        game_world.render()
+        return
+    # 월드만 흔들고 원래 뷰포트를 복구해 HUD와 다음 프레임에 영향을 주지 않습니다.
+    viewport = canvas.SDL_Rect()
+    canvas.SDL_RenderGetViewport(canvas.renderer, byref(viewport))
+    t = character.shake_remaining
+    offset = int(7 * min(1, t / .12) * sin(t * 155))
+    shifted = canvas.SDL_Rect(viewport.x + offset, viewport.y - offset // 2,
+                              viewport.w, viewport.h)
+    canvas.SDL_RenderSetViewport(canvas.renderer, byref(shifted))
+    try:
+        game_world.render()
+    finally:
+        canvas.SDL_RenderSetViewport(canvas.renderer, byref(viewport))
 
 
 def draw():
@@ -150,7 +176,7 @@ def draw():
     if intro is not None:
         intro.draw(hud)
     else:
-        game_world.render()
+        _render_world()
         hud.draw(character)
     update_canvas()
 
