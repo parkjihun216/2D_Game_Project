@@ -7,6 +7,7 @@ from character import Character
 from arrow_rain import ArrowRain
 from trigger_shockwave import TriggerShockwave
 from eclipse_hunt import EclipseHunt
+from black_moon import BlackMoon
 
 
 class AmethystAwakening(TriggerShockwave):
@@ -112,6 +113,8 @@ class Vesper(Character):
         self.rain = None
         self.eclipse = None
         self.eclipse_cooldown = 0.0
+        self.black_moon = None
+        self.black_moon_cooldown = 0.0
         self.hitstop_remaining = 0.0
         self.shake_remaining = 0.0
 
@@ -133,6 +136,8 @@ class Vesper(Character):
         self.rain = None
         self.eclipse = None
         self.eclipse_cooldown = 0.0
+        self.black_moon = None
+        self.black_moon_cooldown = 0.0
         self.hitstop_remaining = self.shake_remaining = 0.0
 
     def eclipse_impact(self):
@@ -163,6 +168,7 @@ class Vesper(Character):
                 elif event.key not in self.pressed_keys:
                     self.pressed_keys.append(event.key)
                     if (self.health > 0 and self.eclipse is None and self.eclipse_cooldown <= 1e-10
+                            and not (self.black_moon and self.black_moon.controlling)
                             and not (self.rain and self.rain.aiming)):
                         self.shot_time = None
                         self.eclipse = EclipseHunt(self)
@@ -172,8 +178,20 @@ class Vesper(Character):
                         self.velocity_y = 0
                 return
             if event.key == SDLK_k:
+                if event.type == SDL_KEYUP:
+                    if event.key in self.pressed_keys:
+                        self.pressed_keys.remove(event.key)
+                elif event.key not in self.pressed_keys:
+                    self.pressed_keys.append(event.key)
+                    if (self.health > 0 and self.black_moon is None and self.black_moon_cooldown <= 1e-10
+                            and not (self.eclipse and self.eclipse.controlling)
+                            and not (self.rain and self.rain.aiming)):
+                        self.shot_time = None
+                        self.black_moon = BlackMoon(self)
+                        self.black_moon_cooldown = BlackMoon.COOLDOWN
                 return
-            if (self.eclipse and self.eclipse.controlling and event.type == SDL_KEYDOWN
+            if (((self.eclipse and self.eclipse.controlling)
+                 or (self.black_moon and self.black_moon.controlling)) and event.type == SDL_KEYDOWN
                     and event.key in (SDLK_u, SDLK_i, SDLK_j, SDLK_l)):
                 if event.key not in self.pressed_keys:
                     self.pressed_keys.append(event.key)
@@ -220,10 +238,13 @@ class Vesper(Character):
 
     def _update_step(self, dt):
         self.eclipse_cooldown = max(0, self.eclipse_cooldown - dt)
+        self.black_moon_cooldown = max(0, self.black_moon_cooldown - dt)
         if not (self.eclipse and self.eclipse.controlling):
             super()._update_step(dt)
         if self.eclipse and self.eclipse.update(dt, self):
             self.eclipse = None
+        if self.black_moon and self.black_moon.update(dt, self):
+            self.black_moon = None
         if self.rain and self.rain.update(dt, self):
             self.rain = None
         self.arrows = [arrow for arrow in self.arrows if arrow.advance(dt, self.enemies)]
@@ -236,7 +257,8 @@ class Vesper(Character):
                 self.shot_time = None
 
     def _move_x(self, distance):
-        if not (self.rain and self.rain.aiming):
+        if not ((self.rain and self.rain.aiming)
+                or (self.black_moon and self.black_moon.controlling)):
             super()._move_x(distance)
 
     def _draw_body(self):
@@ -252,10 +274,14 @@ class Vesper(Character):
                                   size, size)
 
     def draw(self):
+        if self.black_moon:
+            self.black_moon.draw_ground()
         if self.shockwave is not None:
             self.shockwave.draw_wings(self.images['wings'], self.x, self.y + 105)
         if self.eclipse and self.eclipse.controlling:
             self.eclipse.draw_archer(self)
+        elif self.black_moon and self.black_moon.controlling:
+            self.black_moon.draw_archer(self)
         elif self.rain and self.rain.aiming:
             self.rain.draw_archer(self, self.images['skyshot'])
         else:
@@ -271,3 +297,5 @@ class Vesper(Character):
             self.rain.draw_effects(self.images['witchfire'], self.images['rain_arrow'])
         if self.eclipse:
             self.eclipse.draw_effects(self)
+        if self.black_moon:
+            self.black_moon.draw_effects(self)

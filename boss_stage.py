@@ -80,6 +80,7 @@ class VergilIntro:
 
 
 class DemonVergil(Monster):
+    PULL_FACTOR = .20
     SIZE = (250, 250)
     FOOT_OFFSET = 124
     HIT_RADIUS = 80

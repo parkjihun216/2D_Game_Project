@@ -14,6 +14,7 @@ class Monster:
     WINDUP = 0.55
     RECOVERY = 2.0
     DAMAGE = 8
+    PULL_FACTOR = 1.0
 
     def __init__(self, image, x, y, player=None):
         self.image = image
@@ -29,6 +30,37 @@ class Monster:
     def take_damage(self, amount):
         self.health = max(0, self.health - amount)
         self.hit_flash = 0.22
+
+    def pull_toward(self, target_x, distance, player):
+        if self.health <= 0 or getattr(self, 'form', None) == 'transforming':
+            return
+        dx = target_x - self.x
+        step = min(abs(dx), distance * self.PULL_FACTOR)
+        new_x = self.x + (step if dx > 0 else -step)
+        new_x = max(self.HIT_RADIUS, min(player.canvas_width - self.HIT_RADIUS, new_x))
+        # 지면 높이는 보존하고 선반 위의 적은 가장자리 밖으로 밀어내지 않습니다.
+        support = next((p for p in player.platforms if p.supports(self.x)
+                        and min(abs(p.top - (self.y - self.FOOT_OFFSET)),
+                                abs(p.top - (self.home[1] - self.FOOT_OFFSET))) < 8), None)
+        if support:
+            edge = support.width * .46
+            new_x = max(support.x - edge, min(support.x + edge, new_x))
+            patrol = getattr(self, 'HOP_DISTANCE', 0)
+            if patrol:
+                # 선반을 순찰하는 적은 다음 도약의 끝점도 선반 안에 남게 합니다.
+                home_limit = max(0, edge - patrol)
+                new_home = max(support.x - home_limit,
+                               min(support.x + home_limit, self.home[0] + new_x - self.x))
+                new_x = self.x + new_home - self.home[0]
+        displacement = new_x - self.x
+        self.x = new_x
+        self.home = (self.home[0] + displacement, self.home[1])
+        # 도약/돌진의 보간 시작점도 옮겨 다음 갱신에서 원위치로 튀지 않게 합니다.
+        for name in ('start_x', 'end_x'):
+            if hasattr(self, name):
+                setattr(self, name, getattr(self, name) + displacement)
+        if self.phase == 'leap':
+            self.target = (self.target[0] + displacement, self.target[1])
 
     def approach(self, dx, dy, speed, dt):
         distance = hypot(dx, dy)
