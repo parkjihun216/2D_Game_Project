@@ -66,8 +66,9 @@ class PlayerHUD:
                 x = self.MARGIN + (left + width / 2) * scale
                 image.clip_draw(left, 0, width, image.h, x, y, width * scale, height)
         self._draw_round_status()
-        for row, (key, name, attribute) in enumerate((
-                ('O', '월식 사냥', 'eclipse_cooldown'), ('K', '흑월 붕괴', 'black_moon_cooldown'))):
+        skills = getattr(type(player), 'SKILL_HUD', (
+            ('O', '월식 사냥', 'eclipse_cooldown'), ('K', '흑월 붕괴', 'black_moon_cooldown')))
+        for row, (key, name, attribute) in enumerate(skills):
             cooldown = getattr(player, attribute, None)
             if cooldown is not None:
                 status = f'{cooldown:.1f}s' if cooldown > .05 else '준비'

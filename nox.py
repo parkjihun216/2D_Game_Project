@@ -1,10 +1,22 @@
 """녹스 — 금서의 계약자."""
+from dataclasses import dataclass
+from math import atan2, cos, sin
+
 from pico2d import (
     SDL_KEYDOWN, SDL_KEYUP, SDLK_u, SDLK_i, SDLK_o, SDLK_k, SDLK_j, SDLK_l, load_image,
 )
 
 from character import Character
 from eclipse_hunt import arc, faded
+from nox_magic import RiftEcho, RuneBolt, RuneJudgment, rune_circle
+
+
+@dataclass
+class SpellCast:
+    kind: str
+    facing: int
+    age: float = 0
+    released: bool = False
 
 
 class Nox(Character):
@@ -12,19 +24,37 @@ class Nox(Character):
     SPRITE_SIZE = 256
     FOOT_ANCHORS = ((.98, .98, .98, .98), (.916, .913, .916, .913),
                     (.98, .977, .974, .974), (.96, .90, .835, .96))
+    SPELL_KEYS = {SDLK_u: 'bolt', SDLK_i: 'lance', SDLK_o: 'blink', SDLK_k: 'judgment'}
+    CAST_TIMES = {'bolt': (.13, .34), 'lance': (.30, .52), 'blink': (.09, .26),
+                  'judgment': (.28, .52)}
+    COOLDOWNS = {'lance': 1.8, 'blink': 1.3, 'judgment': 3.8}
+    SKILL_HUD = (('I', '룬 랜스', 'lance_cooldown'), ('O', '금서 이동', 'blink_cooldown'),
+                 ('K', '금서의 심판', 'judgment_cooldown'))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.jump_ring = None
         self.jump_ring_age = 0.0
+        self.cast = None
+        self.bolts, self.impacts, self.judgments, self.rifts = [], [], [], []
+        self.lance_cooldown = self.blink_cooldown = self.judgment_cooldown = 0.0
+        self.hitstop_remaining = self.shake_remaining = 0.0
 
     def _load_images(self):
         self.images = {'human': load_image(self.HUMAN_SHEET)}
 
     def handle_event(self, event):
-        # 각 전투 동작은 녹스 전용 구현을 연결할 때 활성화합니다.
-        if event.type in (SDL_KEYDOWN, SDL_KEYUP) and event.key in (
-                SDLK_u, SDLK_i, SDLK_o, SDLK_k, SDLK_l):
+        if event.type in (SDL_KEYDOWN, SDL_KEYUP) and event.key == SDLK_l:
+            return
+        if event.type == SDL_KEYDOWN and event.key in self.SPELL_KEYS:
+            if event.key in self.pressed_keys:
+                return
+            self.pressed_keys.append(event.key)
+            kind = self.SPELL_KEYS[event.key]
+            if self.health > 0 and self.cast is None and getattr(self, kind + '_cooldown', 0) <= 1e-10:
+                self.cast = SpellCast(kind, self.face_dir)
+                if kind in self.COOLDOWNS:
+                    setattr(self, kind + '_cooldown', self.COOLDOWNS[kind])
             return
         if event.type == SDL_KEYDOWN and event.key == SDLK_j and self.health <= 0:
             return
@@ -38,9 +68,66 @@ class Nox(Character):
     def clear_stage_attacks(self):
         super().clear_stage_attacks()
         self.jump_ring = None
+        self.cast = None
+        self.bolts.clear()
+        self.impacts.clear()
+        self.judgments.clear()
+        self.rifts.clear()
+        self.lance_cooldown = self.blink_cooldown = self.judgment_cooldown = 0.0
+        self.hitstop_remaining = self.shake_remaining = 0.0
+
+    def take_damage(self, amount):
+        if self.cast and self.cast.kind == 'blink' and self.cast.age < .18:
+            return
+        super().take_damage(amount)
+        if self.health <= 0:
+            self.clear_stage_attacks()
+
+    def advance_feedback(self, dt):
+        self.shake_remaining = max(0, self.shake_remaining - dt)
+        paused = min(dt, self.hitstop_remaining)
+        self.hitstop_remaining -= paused
+        return dt - paused
+
+    def _move_x(self, distance):
+        if self.cast is None or self.cast.kind == 'bolt':
+            super()._move_x(distance)
+
+    def _release_spell(self, cast):
+        if cast.kind == 'blink':
+            self.rifts.append(RiftEcho(self.x, self.y))
+            Character._move_x(self, cast.facing * 230)
+            self.rifts.append(RiftEcho(self.x, self.y))
+        elif cast.kind == 'judgment':
+            self.judgments.append(RuneJudgment(self, cast.facing, 65))
+        else:
+            x, y = self.x + cast.facing * 52, self.y + 123
+            targets = [e for e in self.enemies if e.health > 0
+                       and 0 < (e.x - x) * cast.facing <= 1100 and abs(e.y - y) <= 190]
+            target = min(targets, key=lambda e: abs(e.x - x), default=None)
+            angle = atan2(target.y - y, abs(target.x - x)) if target else 0
+            lance = cast.kind == 'lance'
+            self.bolts.append(RuneBolt(x, y, cast.facing * cos(angle), sin(angle),
+                                       62 if lance else 28, lance))
 
     def _update_step(self, dt):
         super()._update_step(dt)
+        for kind in self.COOLDOWNS:
+            attribute = kind + '_cooldown'
+            setattr(self, attribute, max(0, getattr(self, attribute) - dt))
+        self.impacts = [impact for impact in self.impacts if impact.update(dt)]
+        self.rifts = [rift for rift in self.rifts if rift.update(dt)]
+        self.bolts = [bolt for bolt in self.bolts if bolt.update(dt, self)]
+        self.judgments = [seal for seal in self.judgments if seal.update(dt, self)]
+        if self.cast:
+            cast = self.cast
+            cast.age += dt
+            release, duration = self.CAST_TIMES[cast.kind]
+            if not cast.released and cast.age + 1e-10 >= release:
+                cast.released = True
+                self._release_spell(cast)
+            if cast.age + 1e-10 >= duration:
+                self.cast = None
         if self.jump_ring:
             self.jump_ring_age += dt
             if self.jump_ring_age >= .38:
@@ -49,18 +136,35 @@ class Nox(Character):
     def _draw_body(self):
         sheet = self.images['human']
         row = {'IDLE': 0, 'RUN': 1, 'JUMP': 3}[self.state]
-        left, right = (round(i * sheet.w / 4) for i in (self.frame, self.frame + 1))
+        frame, facing = self.frame, self.face_dir
+        if self.cast:
+            row, facing = 2, self.cast.facing
+            frame = min(3, int(self.cast.age / self.CAST_TIMES[self.cast.kind][1] * 4))
+        left, right = (round(i * sheet.w / 4) for i in (frame, frame + 1))
         top, bottom = (round(i * sheet.h / 4) for i in (row, row + 1))
         size = self.SPRITE_SIZE
-        sheet.opacify(1)
+        sheet.opacify(.35 if self.cast and self.cast.kind == 'blink' else 1)
         sheet.clip_composite_draw(left, sheet.h - bottom, right - left, bottom - top,
-                                  0, 'h' if self.face_dir < 0 else '', self.x,
-                                  self.y + (self.FOOT_ANCHORS[row][self.frame] - .5) * size, size, size)
+                                  0, 'h' if facing < 0 else '', self.x,
+                                  self.y + (self.FOOT_ANCHORS[row][frame] - .5) * size, size, size)
+        sheet.opacify(1)
 
     def draw(self):
+        for rift in self.rifts:
+            rift.draw()
         if self.jump_ring:
             x, y = self.jump_ring
             t = self.jump_ring_age / .38
             arc(x, y + 4, 22 + 65 * t, faded((138, 255, 221), 1 - t), squash=.28, width=2)
             arc(x, y + 6, 16 + 48 * t, faded((69, 194, 176), 1 - t), squash=.28)
         self._draw_body()
+        if self.cast and self.cast.kind != 'blink':
+            charge = min(1, self.cast.age / self.CAST_TIMES[self.cast.kind][0])
+            rune_circle(self.x + self.cast.facing * 54, self.y + 124,
+                        20 + charge * (35 if self.cast.kind == 'lance' else 18), self.cast.age * 3)
+        for seal in self.judgments:
+            seal.draw()
+        for bolt in self.bolts:
+            bolt.draw()
+        for impact in self.impacts:
+            impact.draw()

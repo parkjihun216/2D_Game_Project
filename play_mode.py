@@ -11,6 +11,7 @@ from background import Background, JungleBackground
 from boss_stage import DemonVergil, SealedSanctum, VergilIntro
 from character import Character
 from vesper import Vesper
+from nox import Nox
 from lava_torrent import LavaTorrent
 from ember_wisp import EmberWisp
 from monsters import BellExecutioner, ChainHound, ChoirShade, Gargoyle
@@ -144,7 +145,7 @@ def update(delta_time):
             intro.close()
             intro = None
         return
-    if isinstance(character, Vesper):
+    if isinstance(character, (Vesper, Nox)):
         delta_time = character.advance_feedback(delta_time)
     if delta_time > 0:
         game_world.update(delta_time)
@@ -154,7 +155,7 @@ def update(delta_time):
 
 
 def _render_world():
-    if not isinstance(character, Vesper) or character.shake_remaining <= 0:
+    if not isinstance(character, (Vesper, Nox)) or character.shake_remaining <= 0:
         game_world.render()
         return
     # 월드만 흔들고 원래 뷰포트를 복구해 HUD와 다음 프레임에 영향을 주지 않습니다.

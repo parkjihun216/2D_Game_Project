@@ -2,10 +2,13 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from pico2d import SDL_KEYDOWN, SDL_KEYUP, SDLK_LEFT, SDLK_RIGHT, SDLK_a, SDLK_d, SDLK_j
+from pico2d import (SDL_KEYDOWN, SDL_KEYUP, SDLK_LEFT, SDLK_RIGHT, SDLK_a, SDLK_d, SDLK_j,
+                    SDLK_u, SDLK_i, SDLK_o, SDLK_k)
 
 from nox import Nox
 from background import Platform
+from monsters import Monster
+from nox_magic import RuneJudgment
 import character_select_mode as selection
 
 
@@ -94,6 +97,120 @@ class NoxTests(unittest.TestCase):
             self.assertGreaterEqual(min(x, y), 0)
             self.assertLessEqual(x + w, 1254)
             self.assertLessEqual(y + h, 1254)
+
+    def test_bolt_hits_only_nearest_and_lance_pierces_both_directions(self):
+        p = self.player
+        for direction in (-1, 1):
+            for key, damage, far_health in ((SDLK_u, 28, 100), (SDLK_i, 62, 38)):
+                with self.subTest(direction=direction, key=key):
+                    p.clear_stage_attacks()
+                    p.face_dir = direction
+                    near, far = [Monster(None, p.x + direction * x, p.y + 123) for x in (270, 480)]
+                    p.enemies = [far, near]
+                    self.tap(key)
+                    p.update(.1)
+                    self.assertFalse(p.bolts)
+                    p.update(1.4)
+                    self.assertEqual(near.health, 100 - damage)
+                    self.assertEqual(far.health, far_health)
+                    self.assertFalse(p.bolts)
+
+    def test_spell_does_not_leak_sword_attack_and_ignores_repeats(self):
+        p = self.player
+        enemy = Monster(None, p.x - 40, p.y + 80)
+        p.enemies = [enemy]
+        self.event(SDLK_i)
+        original = p.cast
+        self.tap(SDLK_k)
+        self.event(SDLK_i)
+        self.assertIs(p.cast, original)
+        p.update(.8)
+        self.assertEqual(enemy.health, 100)
+        self.assertNotIn(p.state, ('ATTACK', 'THRUST', 'UPPERCUT', 'SLAM'))
+        self.event(SDLK_i, SDL_KEYUP)
+        self.tap(SDLK_i)
+        self.assertIsNone(p.cast)
+        p.update(1.1)
+        self.tap(SDLK_i)
+        self.assertIsNotNone(p.cast)
+
+    def test_bolt_fires_while_moving_and_airborne(self):
+        p = self.player
+        self.event(SDLK_RIGHT)
+        self.tap(SDLK_j)
+        p.update(.2)
+        x, y = p.x, p.y
+        self.tap(SDLK_u)
+        p.update(.2)
+        self.assertGreater(p.x, x)
+        self.assertGreater(p.y, y)
+        self.assertEqual(len(p.bolts), 1)
+
+    def test_blink_bounds_and_short_evasion(self):
+        p = self.player
+        for x, direction, expected in ((960, 1, 1190), (960, -1, 730), (1800, 1, 1816), (120, -1, 104)):
+            p.clear_stage_attacks()
+            p.x, p.face_dir = x, direction
+            self.tap(SDLK_o)
+            p.take_damage(20)
+            self.assertEqual(p.health, 100)
+            p.update(.1)
+            self.assertEqual(p.x, expected)
+            p.update(.2)
+        p.take_damage(20)
+        self.assertEqual(p.health, 80)
+
+    def test_airborne_blink_preserves_gravity_and_lands(self):
+        p = self.player
+        self.tap(SDLK_j)
+        p.update(.3)
+        old_velocity = p.velocity_y
+        self.tap(SDLK_o)
+        p.update(.1)
+        self.assertLess(p.velocity_y, old_velocity)
+        self.assertGreater(p.y, 200)
+        p.update(1)
+        self.assertEqual(p.y, 200)
+
+    def test_judgment_warns_and_hits_once_on_moving_platform(self):
+        p = self.player
+        platform = Platform(1260, 450, 300)
+        p.platforms = [platform]
+        enemy = Monster(None, 1260, 470)
+        outside = Monster(None, 1600, 250)
+        p.enemies = [enemy, outside]
+        seal = RuneJudgment(p, 1, 65)
+        self.assertIs(seal.platform, platform)
+        seal.update(.54, p)
+        self.assertEqual(enemy.health, 100)
+        platform.x += 30
+        seal.update(.02, p)
+        self.assertEqual(seal.x, 1290)
+        self.assertEqual(enemy.health, 35)
+        seal.update(.4, p)
+        self.assertEqual(enemy.health, 35)
+        self.assertEqual(outside.health, 100)
+
+    def test_cleanup_and_death_cancel_all_pending_spells(self):
+        p = self.player
+        enemy = Monster(None, 1260, 250)
+        p.enemies = [enemy]
+        self.tap(SDLK_k)
+        p.update(.4)
+        self.assertTrue(p.judgments)
+        p.clear_stage_attacks()
+        p.update(1)
+        self.assertEqual(enemy.health, 100)
+        self.assertFalse(p.judgments)
+        self.tap(SDLK_i)
+        p.take_damage(1000)
+        p.update(.5)
+        self.assertIsNone(p.cast)
+        self.assertFalse(p.bolts)
+        for key in (SDLK_u, SDLK_i, SDLK_o, SDLK_k, SDLK_j):
+            self.tap(key)
+        self.assertIsNone(p.cast)
+        self.assertEqual(p.state, 'IDLE')
 
 
 if __name__ == '__main__':
