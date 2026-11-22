@@ -11,6 +11,7 @@ from pico2d import (
 
 from character import Character
 from vesper import Vesper
+from nox import Nox
 
 
 class Navigation(Enum):
@@ -31,7 +32,7 @@ class Slot:
 ROSTER = (
     Slot('단테', Character, 'character1.png', 'assets/dante/portrait.png'),
     Slot('베스퍼', Vesper, Vesper.HUMAN_SHEET, 'assets/vesper/portrait.png'),
-    Slot('녹스', portrait='assets/nox/concept.png', portrait_clip=(0, 0, 550, 1024),
+    Slot('녹스', Nox, Nox.HUMAN_SHEET, 'assets/nox/concept.png', portrait_clip=(0, 0, 550, 1024),
          description='금서의 계약자 · 청록색 룬 마법'),
 )
 
