@@ -24,12 +24,15 @@ class Slot:
     player_type: type | None = None
     idle_sheet: str | None = None
     portrait: str | None = None
+    portrait_clip: tuple | None = None
+    description: str = ''
 
 
 ROSTER = (
     Slot('단테', Character, 'character1.png', 'assets/dante/portrait.png'),
     Slot('베스퍼', Vesper, Vesper.HUMAN_SHEET, 'assets/vesper/portrait.png'),
-    Slot('미공개'),
+    Slot('녹스', portrait='assets/nox/concept.png', portrait_clip=(0, 0, 550, 1024),
+         description='금서의 계약자 · 청록색 룬 마법'),
 )
 
 
@@ -53,8 +56,15 @@ def draw(selected, backdrop, previews, portraits, heading, label, small):
     slot = ROSTER[selected]
     if slot.portrait:
         portrait = portraits[slot.portrait]
-        scale = min(590 / portrait.w, 720 / portrait.h)
-        portrait.draw(1476, 680, portrait.w * scale, portrait.h * scale)
+        if slot.portrait_clip:
+            left, bottom, width, height = slot.portrait_clip
+            scale = min(590 / width, 720 / height)
+            portrait.clip_draw(left, bottom, width, height, 1476, 680, width * scale, height * scale)
+        else:
+            scale = min(590 / portrait.w, 720 / portrait.h)
+            portrait.draw(1476, 680, portrait.w * scale, portrait.h * scale)
+    if slot.description:
+        small.draw(144, 891, slot.description, ivory)
     if slot.idle_sheet:
         sprite = previews[slot.idle_sheet]
         frame = int(get_time() / Character.ANIMATIONS['IDLE']['interval']) % 4
@@ -64,6 +74,8 @@ def draw(selected, backdrop, previews, portraits, heading, label, small):
         sprite.clip_draw(left, sprite.h - top, right - left, top, 686, 682, 770, 770)
         if slot.player_type is Vesper:
             small.draw(144, 891, 'U  활 사격     L  악마 변신 / 화살비', ivory)
+    elif slot.portrait_clip:
+        portrait.clip_draw(550, 0, 475, 1024, 686, 610, 320, 690)
     else:
         draw_lock(686, 595, 92, (200, 183, 168))
 
