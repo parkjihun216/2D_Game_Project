@@ -2,9 +2,10 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from pico2d import SDL_KEYDOWN, SDL_KEYUP, SDLK_LEFT, SDLK_RIGHT, SDLK_a, SDLK_d
+from pico2d import SDL_KEYDOWN, SDL_KEYUP, SDLK_LEFT, SDLK_RIGHT, SDLK_a, SDLK_d, SDLK_j
 
 from nox import Nox
+from background import Platform
 import character_select_mode as selection
 
 
@@ -52,6 +53,47 @@ class NoxTests(unittest.TestCase):
                 patch.object(selection, 'SDL_HasEvent', return_value=False), \
                 patch.object(selection, 'get_events', return_value=events):
             self.assertIs(selection.run(), Nox)
+
+    def test_jump_moves_in_air_without_double_jump_and_lands(self):
+        p = self.player
+        self.event(SDLK_RIGHT)
+        self.tap(SDLK_j)
+        p.update(.25)
+        self.assertGreater(p.y, 200)
+        velocity = p.velocity_y
+        self.tap(SDLK_j)
+        self.assertEqual(p.velocity_y, velocity)
+        p.update(.15)
+        self.assertGreater(p.x, 960)
+        self.event(SDLK_RIGHT, SDL_KEYUP)
+        p.update(1)
+        self.assertEqual((p.y, p.state), (200, 'IDLE'))
+        self.assertIsNone(p.jump_ring)
+
+    def test_jump_lands_on_platform_and_falls_off_edge(self):
+        p = self.player
+        p.platforms = [Platform(960, 285, 200)]
+        self.tap(SDLK_j)
+        p.update(1)
+        self.assertEqual(p.y, 285)
+        self.event(SDLK_LEFT)
+        p.update(.6)
+        self.assertLess(p.y, 285)
+        p.update(.8)
+        self.assertEqual(p.y, 200)
+        self.assertEqual(p.state, 'RUN')
+
+    def test_jump_pose_clips_fit_actual_sheet_dimensions(self):
+        p = self.player
+        p.images['human'].w = p.images['human'].h = 1254
+        self.tap(SDLK_j)
+        for _ in range(120):
+            p.update(1 / 120)
+            p._draw_body()
+            x, y, w, h = p.images['human'].clip_composite_draw.call_args.args[:4]
+            self.assertGreaterEqual(min(x, y), 0)
+            self.assertLessEqual(x + w, 1254)
+            self.assertLessEqual(y + h, 1254)
 
 
 if __name__ == '__main__':
