@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from pico2d import (SDL_KEYDOWN, SDL_KEYUP, SDLK_LEFT, SDLK_RIGHT, SDLK_a, SDLK_d, SDLK_j,
-                    SDLK_u, SDLK_i, SDLK_o, SDLK_k)
+                    SDLK_u, SDLK_i, SDLK_o, SDLK_k, SDLK_l)
 
 from nox import Nox
 from background import Platform
@@ -211,6 +211,100 @@ class NoxTests(unittest.TestCase):
             self.tap(key)
         self.assertIsNone(p.cast)
         self.assertEqual(p.state, 'IDLE')
+
+    def test_transform_shockwave_hits_once_and_form_expires(self):
+        p = self.player
+        near, far = Monster(None, p.x + 120, p.y + 90), Monster(None, p.x + 450, p.y + 90)
+        p.enemies = [near, far]
+        self.tap(SDLK_l)
+        self.assertGreater(p.demon_remaining, 30)
+        p.update(.35)
+        self.assertEqual((near.health, far.health), (60, 100))
+        p.update(1)
+        self.assertEqual(near.health, 60)
+        self.assertIsNone(p.shockwave)
+        p.update(30)
+        self.assertEqual(p.demon_remaining, 0)
+
+    def test_transform_repeats_cooldown_and_death_guard(self):
+        p = self.player
+        self.event(SDLK_l)
+        first = p.shockwave
+        p.update(.2)
+        self.event(SDLK_l)
+        self.assertIs(p.shockwave, first)
+        self.event(SDLK_l, SDL_KEYUP)
+        self.tap(SDLK_l)
+        self.assertIs(p.shockwave, first)
+        p.update(.81)
+        self.tap(SDLK_l)
+        self.assertIsNot(p.shockwave, first)
+        self.assertAlmostEqual(p.demon_remaining, 30.32)
+        p.demon_remaining = 0
+        p.take_damage(1000)
+        self.tap(SDLK_l)
+        self.assertEqual(p.demon_remaining, 0)
+
+    def test_all_empowered_spells_keep_form_at_cast_start(self):
+        p = self.player
+        for key in (SDLK_u, SDLK_i, SDLK_k, SDLK_o):
+            with self.subTest(key=key):
+                p.clear_stage_attacks()
+                p.x = 960
+                p.demon_remaining = .05
+                self.tap(key)
+                p.update(.31)
+                self.assertEqual(p.demon_remaining, 0)
+                if key == SDLK_u:
+                    self.assertEqual(len(p.bolts), 3)
+                    self.assertEqual({b.damage for b in p.bolts}, {20})
+                    self.assertEqual(len({b.dy for b in p.bolts}), 3)
+                elif key == SDLK_i:
+                    self.assertEqual(len(p.bolts), 1)
+                    self.assertEqual(p.bolts[0].damage, 90)
+                elif key == SDLK_k:
+                    self.assertEqual(p.judgments[0].damage, 95)
+                else:
+                    self.assertEqual(p.x, 1260)
+
+    def test_demon_atlas_handles_run_jump_cast_and_reverts_to_human(self):
+        p = self.player
+        p.images['demon'] = Mock(w=1254, h=1254)
+        p.demon_remaining = 5
+        self.event(SDLK_LEFT)
+        p.update(.15)
+        p._draw_body()
+        args = p.images['demon'].clip_composite_draw.call_args.args
+        self.assertEqual(args[5], 'h')
+        self.assertEqual(args[-2:], (288, 288))
+        self.tap(SDLK_j)
+        p.update(.2)
+        self.tap(SDLK_i)
+        for _ in range(100):
+            p.update(1 / 120)
+            p._draw_body()
+            x, y, w, h = p.images['demon'].clip_composite_draw.call_args.args[:4]
+            self.assertGreaterEqual(min(x, y), 0)
+            self.assertLessEqual(x + w, 1254)
+            self.assertLessEqual(y + h, 1254)
+        p.update(6)
+        p.images['human'].reset_mock()
+        p._draw_body()
+        p.images['human'].clip_composite_draw.assert_called_once()
+
+    def test_stage_cleanup_preserves_form_but_removes_magic_and_feedback(self):
+        p = self.player
+        self.tap(SDLK_l)
+        self.tap(SDLK_k)
+        p.update(.3)
+        remaining = p.demon_remaining
+        p.hitstop_remaining, p.shake_remaining = .05, .2
+        p.clear_stage_attacks()
+        self.assertEqual(p.demon_remaining, remaining)
+        self.assertIsNone(p.shockwave)
+        self.assertFalse(p.judgments)
+        self.assertIsNone(p.cast)
+        self.assertEqual((p.hitstop_remaining, p.shake_remaining), (0, 0))
 
 
 if __name__ == '__main__':

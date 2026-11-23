@@ -5,6 +5,7 @@ from math import cos, hypot, sin, tau
 from pico2d import draw_circle
 
 from eclipse_hunt import arc, faded, stroke
+from trigger_shockwave import TriggerShockwave
 
 
 def rune_circle(x, y, radius, age, alpha=1, squash=1):
@@ -29,6 +30,23 @@ def page(x, y, size, angle, alpha=1):
         stroke(x - dx * size * .3 + nx * v * size, y - dy * size * .3 + ny * v * size,
                x + dx * size * .3 + nx * v * size, y + dy * size * .3 + ny * v * size,
                faded((203, 255, 235), alpha))
+
+
+class PactAwakening(TriggerShockwave):
+    FADE_TIME = .48
+
+    def draw(self):
+        fade = max(0, 1 - max(0, self.elapsed - self.EXPAND_TIME) / self.FADE_TIME)
+        radius = max(1, self.radius)
+        rune_circle(self.x, self.y, radius, self.elapsed * 3, fade, squash=.72)
+        rune_circle(self.x, self.y, radius * .63, -self.elapsed * 2, fade)
+        for i in range(12):
+            a = i * tau / 12 + self.elapsed * 1.3
+            page(self.x + cos(a) * radius * .82, self.y + sin(a) * radius * .65,
+                 23 * fade, a + self.elapsed, fade)
+        if self.elapsed < .18:
+            flash = 1 - self.elapsed / .18
+            stroke(self.x, self.y - 70, self.x, self.y + 190 * flash, (192, 255, 233), 4)
 
 
 @dataclass

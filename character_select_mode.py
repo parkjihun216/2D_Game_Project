@@ -33,7 +33,7 @@ ROSTER = (
     Slot('단테', Character, 'character1.png', 'assets/dante/portrait.png'),
     Slot('베스퍼', Vesper, Vesper.HUMAN_SHEET, 'assets/vesper/portrait.png'),
     Slot('녹스', Nox, Nox.HUMAN_SHEET, 'assets/nox/concept.png', portrait_clip=(0, 0, 550, 1024),
-         description='녹스 · U 비전탄 / I 룬 랜스 / O 금서 이동 / K 심판'),
+         description='금서의 계약자'),
 )
 
 
@@ -75,6 +75,8 @@ def draw(selected, backdrop, previews, portraits, heading, label, small):
         sprite.clip_draw(left, sprite.h - top, right - left, top, 686, 682, 770, 770)
         if slot.player_type is Vesper:
             small.draw(144, 891, 'U  활 사격     L  악마 변신 / 화살비', ivory)
+        elif slot.player_type is Nox:
+            small.draw(144, 845, 'U  마법     L  악마 변신', ivory)
     elif slot.portrait_clip:
         portrait.clip_draw(550, 0, 475, 1024, 686, 610, 320, 690)
     else:

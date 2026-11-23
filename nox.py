@@ -8,22 +8,28 @@ from pico2d import (
 
 from character import Character
 from eclipse_hunt import arc, faded
-from nox_magic import RiftEcho, RuneBolt, RuneJudgment, rune_circle
+from nox_magic import PactAwakening, RiftEcho, RuneBolt, RuneJudgment, page, rune_circle
 
 
 @dataclass
 class SpellCast:
     kind: str
     facing: int
+    empowered: bool = False
     age: float = 0
     released: bool = False
 
 
 class Nox(Character):
+    TRIGGER_WAVE = PactAwakening
     HUMAN_SHEET = 'assets/nox/human.png'
+    DEMON_SHEET = 'assets/nox/demon.png'
     SPRITE_SIZE = 256
+    DEMON_SIZE = 288
     FOOT_ANCHORS = ((.98, .98, .98, .98), (.916, .913, .916, .913),
                     (.98, .977, .974, .974), (.96, .90, .835, .96))
+    DEMON_ANCHORS = ((.955, .955, .952, .955), (.893, .89, .893, .90),
+                     (.945, .942, .936, .945), (.942, .90, .79, .942))
     SPELL_KEYS = {SDLK_u: 'bolt', SDLK_i: 'lance', SDLK_o: 'blink', SDLK_k: 'judgment'}
     CAST_TIMES = {'bolt': (.13, .34), 'lance': (.30, .52), 'blink': (.09, .26),
                   'judgment': (.28, .52)}
@@ -39,12 +45,13 @@ class Nox(Character):
         self.bolts, self.impacts, self.judgments, self.rifts = [], [], [], []
         self.lance_cooldown = self.blink_cooldown = self.judgment_cooldown = 0.0
         self.hitstop_remaining = self.shake_remaining = 0.0
+        self.magic_age = 0.0
 
     def _load_images(self):
-        self.images = {'human': load_image(self.HUMAN_SHEET)}
+        self.images = {'human': load_image(self.HUMAN_SHEET), 'demon': load_image(self.DEMON_SHEET)}
 
     def handle_event(self, event):
-        if event.type in (SDL_KEYDOWN, SDL_KEYUP) and event.key == SDLK_l:
+        if event.type == SDL_KEYDOWN and event.key == SDLK_l and self.health <= 0:
             return
         if event.type == SDL_KEYDOWN and event.key in self.SPELL_KEYS:
             if event.key in self.pressed_keys:
@@ -52,7 +59,7 @@ class Nox(Character):
             self.pressed_keys.append(event.key)
             kind = self.SPELL_KEYS[event.key]
             if self.health > 0 and self.cast is None and getattr(self, kind + '_cooldown', 0) <= 1e-10:
-                self.cast = SpellCast(kind, self.face_dir)
+                self.cast = SpellCast(kind, self.face_dir, self.demon_remaining > 0)
                 if kind in self.COOLDOWNS:
                     setattr(self, kind + '_cooldown', self.COOLDOWNS[kind])
             return
@@ -96,10 +103,10 @@ class Nox(Character):
     def _release_spell(self, cast):
         if cast.kind == 'blink':
             self.rifts.append(RiftEcho(self.x, self.y))
-            Character._move_x(self, cast.facing * 230)
+            Character._move_x(self, cast.facing * (300 if cast.empowered else 230))
             self.rifts.append(RiftEcho(self.x, self.y))
         elif cast.kind == 'judgment':
-            self.judgments.append(RuneJudgment(self, cast.facing, 65))
+            self.judgments.append(RuneJudgment(self, cast.facing, 95 if cast.empowered else 65))
         else:
             x, y = self.x + cast.facing * 52, self.y + 123
             targets = [e for e in self.enemies if e.health > 0
@@ -107,11 +114,15 @@ class Nox(Character):
             target = min(targets, key=lambda e: abs(e.x - x), default=None)
             angle = atan2(target.y - y, abs(target.x - x)) if target else 0
             lance = cast.kind == 'lance'
-            self.bolts.append(RuneBolt(x, y, cast.facing * cos(angle), sin(angle),
-                                       62 if lance else 28, lance))
+            spreads = (-.11, 0, .11) if cast.empowered and not lance else (0,)
+            damage = (90 if cast.empowered else 62) if lance else (20 if cast.empowered else 28)
+            for spread in spreads:
+                self.bolts.append(RuneBolt(x, y, cast.facing * cos(angle + spread),
+                                           sin(angle + spread), damage, lance))
 
     def _update_step(self, dt):
         super()._update_step(dt)
+        self.magic_age += dt
         for kind in self.COOLDOWNS:
             attribute = kind + '_cooldown'
             setattr(self, attribute, max(0, getattr(self, attribute) - dt))
@@ -134,22 +145,34 @@ class Nox(Character):
                 self.jump_ring = None
 
     def _draw_body(self):
-        sheet = self.images['human']
         row = {'IDLE': 0, 'RUN': 1, 'JUMP': 3}[self.state]
         frame, facing = self.frame, self.face_dir
         if self.cast:
             row, facing = 2, self.cast.facing
             frame = min(3, int(self.cast.age / self.CAST_TIMES[self.cast.kind][1] * 4))
-        left, right = (round(i * sheet.w / 4) for i in (frame, frame + 1))
-        top, bottom = (round(i * sheet.h / 4) for i in (row, row + 1))
-        size = self.SPRITE_SIZE
-        sheet.opacify(.35 if self.cast and self.cast.kind == 'blink' else 1)
-        sheet.clip_composite_draw(left, sheet.h - bottom, right - left, bottom - top,
-                                  0, 'h' if facing < 0 else '', self.x,
-                                  self.y + (self.FOOT_ANCHORS[row][frame] - .5) * size, size, size)
-        sheet.opacify(1)
+        forms = [('demon' if self.demon_remaining > 0 else 'human', 1)]
+        if self.demon_remaining > self.DEMON_TIME:
+            progress = max(0, min(1, 1 - (self.demon_remaining - self.DEMON_TIME) / self.MORPH_TIME))
+            forms = [('human', 1 - progress), ('demon', progress)]
+        for form, alpha in forms:
+            sheet = self.images[form]
+            left, right = (round(i * sheet.w / 4) for i in (frame, frame + 1))
+            top, bottom = (round(i * sheet.h / 4) for i in (row, row + 1))
+            size = self.DEMON_SIZE if form == 'demon' else self.SPRITE_SIZE
+            anchors = self.DEMON_ANCHORS if form == 'demon' else self.FOOT_ANCHORS
+            sheet.opacify(alpha * (.35 if self.cast and self.cast.kind == 'blink' else 1))
+            sheet.clip_composite_draw(left, sheet.h - bottom, right - left, bottom - top,
+                                      0, 'h' if facing < 0 else '', self.x,
+                                      self.y + (anchors[row][frame] - .5) * size, size, size)
+            sheet.opacify(1)
 
     def draw(self):
+        if self.shockwave:
+            self.shockwave.draw()
+        if self.demon_remaining > 0:
+            for i in range(3):
+                a = self.magic_age * 1.7 + i * 2.1
+                page(self.x + cos(a) * 77, self.y + 173 + sin(a) * 40, 17, a * .3, .8)
         for rift in self.rifts:
             rift.draw()
         if self.jump_ring:
