@@ -1,0 +1,12 @@
+Generated with built-in image_gen; transparent 3 x 3 atlas.
+Top row: F, E, D. Middle row: C, B, A. Bottom row: S, SS, SSS.
+Reference: user-supplied gameplay screenshot, metallic gothic rank lettering.
+
+Use case: stylized-concept.
+Asset type: production-ready transparent game HUD sprite atlas, one square image divided into exactly 3 columns and 3 rows of equally sized square cells. This is a single coordinated sprite sheet asset.
+Reference image: attached gameplay screenshot is STYLE REFERENCE ONLY. Use the sharp beveled gothic metallic D rank at the right as inspiration; do not reproduce the screenshot or the word Dismal.
+Create nine isolated polished gothic blackletter rank emblems. Exact cell content reading left-to-right top-to-bottom:
+row 1: F | E | D
+row 2: C | B | A
+row 3: S | SS | SSS
+Each cell contains ONLY its exact rank text, no subtitle, no numbers, no badge or plaque, no decorative frame. Each emblem centered precisely in its own cell. Keep all artwork at least 12% of cell width from boundaries. Uniform cap height about 65% of cell height for single letters; SS and SSS must fit their cell with slightly narrower lettering. Legible Latin capitals with razor sharp flared serifs, forward energy, dark steel extruded edges, bright silver beveled front faces, chiseled metallic scratches and dramatic specular rim highlights. F E D cooler weathered blue steel; C B silver with cyan rim; A pale silver-gold; S gold-white with amber rim; SS silver-gold with crimson rim; SSS platinum with violet-red rim. Clear readable S shape for the last three emblems. Extremely subtle localized glow only, preserve plenty of empty transparent space. Truly transparent alpha background in all cells including letter counters. No checkerboard baked into image, no backdrop, no words other than F E D C B A S SS SSS, no grid lines, no watermark. Square atlas suitable for direct 3x3 clipping in a 2D game.

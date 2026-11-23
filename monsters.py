@@ -28,8 +28,14 @@ class Monster:
         self.facing = 1
 
     def take_damage(self, amount):
+        if self.health <= 0 or amount <= 0:
+            return
         self.health = max(0, self.health - amount)
         self.hit_flash = 0.22
+        # 모든 플레이어 공격은 이 경로로 적에게 실제 피해를 줍니다.
+        combo = getattr(self.player, 'combo', None)
+        if combo is not None and self.player.health > 0:
+            combo.register_hit()
 
     def pull_toward(self, target_x, distance, player):
         if self.health <= 0 or getattr(self, 'form', None) == 'transforming':

@@ -1,5 +1,5 @@
 from importlib.resources import files
-from math import ceil
+from math import ceil, sin, tau
 from time import monotonic
 
 from pico2d import (
@@ -23,6 +23,7 @@ class PlayerHUD:
         font_path = files('pico2d').joinpath('data', 'ConsolaMalgun.ttf')
         self.timer_font = load_font(str(font_path), 42)
         self.stage_font = load_font(str(font_path), 22)
+        self.combo_ranks = load_image('assets/hud/combo_ranks.png')
         self.start_stage(1)
 
     def start_stage(self, stage):
@@ -38,6 +39,34 @@ class PlayerHUD:
     def close(self):
         TTF_CloseFont(self.timer_font.font)
         TTF_CloseFont(self.stage_font.font)
+
+    def _draw_combo(self, player):
+        count, remaining, age = player.combo.snapshot()
+        if count == 0 or player.health <= 0:
+            return
+        index = player.combo.rank_index(count)
+        row, column = divmod(index, 3)
+        sheet = self.combo_ranks
+        left, right = round(column * sheet.w / 3), round((column + 1) * sheet.w / 3)
+        top, bottom = round(row * sheet.h / 3), round((row + 1) * sheet.h / 3)
+        crop = (left, sheet.h - bottom, right - left, bottom - top)
+        pulse = max(0.0, 1 - age / .26)
+        fade = min(1.0, remaining / .16)
+        size = 216 * (1 + .16 * pulse)
+        x = get_canvas_width() - 148 - 5 * pulse
+        y = get_canvas_height() * .65 + 7 * sin(pulse * tau / 2)
+        tilt = -.045 * sin(pulse * tau)
+        try:
+            # 적중 직후 커지는 금속 잔상. 패널이나 보조 텍스트 없이 문자만 표시합니다.
+            if pulse > 0:
+                sheet.opacify(.24 * pulse * fade)
+                ghost_size = size * (1 + .22 * (1 - pulse))
+                sheet.clip_composite_draw(*crop, tilt, '', x - 12 * (1 - pulse), y,
+                                          ghost_size, ghost_size)
+            sheet.opacify(fade)
+            sheet.clip_composite_draw(*crop, tilt, '', x, y, size, size)
+        finally:
+            sheet.opacify(1.0)
 
     def _draw_round_status(self):
         remaining = max(0, ceil(self.deadline - monotonic()))
@@ -66,6 +95,7 @@ class PlayerHUD:
                 x = self.MARGIN + (left + width / 2) * scale
                 image.clip_draw(left, 0, width, image.h, x, y, width * scale, height)
         self._draw_round_status()
+        self._draw_combo(player)
         skills = getattr(type(player), 'SKILL_HUD', (
             ('O', '월식 사냥', 'eclipse_cooldown'), ('K', '흑월 붕괴', 'black_moon_cooldown')))
         for row, (key, name, attribute) in enumerate(skills):

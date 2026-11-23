@@ -67,12 +67,14 @@ class PlayModeTests(unittest.TestCase):
             play_mode.init()
             player = play_mode.character
             player.health = 65
+            player.combo.register_hit()
             self.assertEqual(len(player.enemies), 5)
             play_mode.handle_events()
             self.assertIsInstance(game_world.world[0][0], play_mode.JungleBackground)
             self.assertIs(player.platforms, game_world.world[0][0].platforms)
             self.assertIs(play_mode.character, player)
             self.assertEqual(player.health, 65)
+            self.assertEqual(player.combo.snapshot()[0], 0)
             self.assertCountEqual([type(enemy) for enemy in player.enemies],
                                   [play_mode.BriarJaguar, play_mode.OrchidMantis,
                                    play_mode.SporeToad, play_mode.JadeHornet, play_mode.RootGuardian])

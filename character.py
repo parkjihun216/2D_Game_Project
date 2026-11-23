@@ -5,6 +5,7 @@ from pico2d import (
 
 from transitions import Machine
 from trigger_shockwave import TriggerShockwave
+from combo import ComboTracker
 
 
 class Character:
@@ -82,6 +83,7 @@ class Character:
         self.platforms = platforms
         self.enemies = enemies
         self.health = self.MAX_HEALTH
+        self.combo = ComboTracker()
         self.hurt_remaining = 0.0
         self.struck = set()
         self.shockwave = None

@@ -43,6 +43,7 @@ def init(player_type=None):
 
 
 def _load_stage(stage):
+    character.combo.reset()
     enemies = []
     ground = Background.GROUND_Y
     lava_spawns = (
