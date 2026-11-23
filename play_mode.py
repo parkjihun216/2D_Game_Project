@@ -43,7 +43,7 @@ def init(player_type=None):
 
 
 def _load_stage(stage):
-    character.combo.reset()
+    character.combo.finish()
     enemies = []
     ground = Background.GROUND_Y
     lava_spawns = (
@@ -136,6 +136,7 @@ def handle_events():
 
 def update(delta_time):
     global intro
+    character.combo.update()
     if intro is not None:
         if intro.update(delta_time):
             if intro.transformation:
@@ -150,6 +151,8 @@ def update(delta_time):
         delta_time = character.advance_feedback(delta_time)
     if delta_time > 0:
         game_world.update(delta_time)
+    if character.health <= 0:
+        character.combo.finish()
     if hud.stage == 3 and character.enemies[0].form == 'transforming':
         hud.pause_timer()
         intro = VergilIntro(transformation=True)

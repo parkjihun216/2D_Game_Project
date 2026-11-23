@@ -82,6 +82,28 @@ class PlayerHUD:
         self.stage_font.draw(left + 14, bottom - 16, f'단계 {self.stage}/{self.TOTAL_STAGES}',
                              (232, 212, 186))
 
+    def _draw_score(self, player):
+        total, award, age = player.combo.score_snapshot()
+        text = f'{total:,}'
+        right = get_canvas_width() - 36
+        width = max(250, len(text) * 26 + 40)
+        left, bottom = right - width, 30
+        pulse = max(0.0, 1 - age / .4) if award else 0.0
+        draw_rectangle(left, bottom, right, bottom + 102, 17, 18, 27, filled=True)
+        draw_rectangle(left, bottom + 100, right, bottom + 102,
+                       210, int(165 + 60 * pulse), 105, filled=True)
+        self.stage_font.draw(left + 18, bottom + 80, 'SCORE', (194, 174, 143))
+        x = right - 18 - len(text) * 25.2
+        y = bottom + 37 + 4 * sin(pulse * tau / 2)
+        self.timer_font.draw(x + 2, y - 2, text, (4, 5, 10))
+        self.timer_font.draw(x, y, text, (255, int(231 + 24 * pulse), 194))
+        if award:
+            bonus = f'+{award:,}'
+            fade = min(1.0, (player.combo.AWARD_DISPLAY_TIME - age) / .35)
+            color = tuple(int(channel * fade) for channel in (255, 217, 139))
+            self.stage_font.draw(right - 18 - len(bonus) * 13.2,
+                                 bottom + 124 + 22 * age, bonus, color)
+
     def draw(self, player):
         scale = self.WIDTH / self.frame.w
         height = self.frame.h * scale
@@ -96,6 +118,7 @@ class PlayerHUD:
                 image.clip_draw(left, 0, width, image.h, x, y, width * scale, height)
         self._draw_round_status()
         self._draw_combo(player)
+        self._draw_score(player)
         skills = getattr(type(player), 'SKILL_HUD', (
             ('O', '월식 사냥', 'eclipse_cooldown'), ('K', '흑월 붕괴', 'black_moon_cooldown')))
         for row, (key, name, attribute) in enumerate(skills):

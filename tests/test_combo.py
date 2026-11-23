@@ -90,6 +90,66 @@ class ComboTests(unittest.TestCase):
             status = PlayerHUD()
         return status
 
+    def test_score_banks_once_at_timeout_using_final_rank(self):
+        for hits, expected in ((1, 100), (3, 600), (5, 1500), (8, 3200),
+                               (12, 6000), (18, 10800), (25, 17500),
+                               (35, 28000), (50, 45000)):
+            with self.subTest(hits=hits):
+                combo = ComboTracker(lambda: self.now)
+                for _ in range(hits):
+                    combo.register_hit()
+                self.now += .99
+                combo.update()
+                self.assertEqual(combo.total_score, 0)
+                self.now = combo.last_hit + 1
+                combo.update()
+                self.assertEqual(combo.snapshot()[0], 0)
+                self.assertEqual(combo.total_score, expected)
+                combo.update()
+                combo.snapshot()
+                combo.finish()
+                self.assertEqual(combo.score_snapshot()[0], expected)
+
+    def test_new_hit_after_timeout_banks_old_combo_even_without_update(self):
+        for _ in range(5):
+            self.combo.register_hit()
+        self.now += 1.1
+        self.combo.register_hit()
+        self.assertEqual(self.combo.total_score, 1500)
+        self.assertEqual(self.combo.snapshot()[0], 1)
+        self.now += 1
+        self.combo.update()
+        self.assertEqual(self.combo.total_score, 1600)
+
+    def test_forced_end_preserves_score_and_new_game_starts_at_zero(self):
+        self.combo.register_hit()
+        self.combo.finish()
+        self.combo.finish()
+        self.assertEqual(self.combo.total_score, 100)
+        self.combo.register_hit()
+        self.assertEqual(self.combo.snapshot()[0], 1)
+        self.combo.finish()
+        self.assertEqual(self.combo.total_score, 200)
+        self.assertEqual(ComboTracker().total_score, 0)
+
+    def test_score_ui_shows_total_and_temporary_award_after_rank_disappears(self):
+        status = self.make_hud()
+        with patch('hud.draw_rectangle'), patch('hud.get_canvas_width', return_value=1920):
+            status._draw_score(self.player)
+            self.assertEqual(status.timer_font.draw.call_args.args[2], '0')
+            for _ in range(5):
+                self.combo.register_hit()
+            self.now += 1
+            status._draw_score(self.player)
+            self.assertEqual(self.combo.snapshot()[0], 0)
+            self.assertEqual(status.timer_font.draw.call_args.args[2], '1,500')
+            self.assertEqual(status.stage_font.draw.call_args.args[2], '+1,500')
+            self.now += 1.3
+            status.stage_font.reset_mock()
+            status._draw_score(self.player)
+            self.assertEqual(status.timer_font.draw.call_args.args[2], '1,500')
+            self.assertEqual([call.args[2] for call in status.stage_font.draw.call_args_list], ['SCORE'])
+
     def test_ui_is_hidden_until_hit_and_disappears_on_timeout_or_death(self):
         status = self.make_hud()
         sprite = status.combo_ranks.clip_composite_draw
