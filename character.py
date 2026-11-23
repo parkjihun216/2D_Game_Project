@@ -144,6 +144,13 @@ class Character:
             self.health = max(0, self.health - amount)
             self.hurt_remaining = 0.65
 
+    def take_environment_damage(self, amount):
+        """Apply continuous hazard damage independently of attack invulnerability."""
+        if self.health > 0:
+            self.health = max(0, self.health - amount)
+            if self.health == 0:
+                self.clear_stage_attacks()
+
     def _hit_nearby(self, x, y, half_width, half_height, damage, hit):
         for enemy in self.enemies:
             if enemy.health <= 0 or enemy in hit:
