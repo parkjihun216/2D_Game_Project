@@ -6,6 +6,7 @@ from monsters import Monster
 
 
 class EmberWisp(Monster):
+    MOVE_STYLE = 'hover'
     RANGE = 520
     RECOVERY = 2.4
 

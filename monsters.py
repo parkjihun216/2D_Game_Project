@@ -15,6 +15,8 @@ class Monster:
     RECOVERY = 2.0
     DAMAGE = 8
     PULL_FACTOR = 1.0
+    MOVE_STYLE = 'walk'
+    STRIDE = 70.0
 
     def __init__(self, image, x, y, player=None):
         self.image = image
@@ -26,6 +28,10 @@ class Monster:
         self.phase = 'ready'
         self.timer = 1.2
         self.facing = 1
+        self.movement = None
+        self.move_distance = 0.0
+        self.move_speed = 0.0
+        self.move_dx = self.move_dy = 0.0
 
     def take_damage(self, amount):
         if self.health <= 0 or amount <= 0:
@@ -86,12 +92,15 @@ class Monster:
         self.phase, self.timer = 'ready', self.RECOVERY
 
     def update(self, dt):
+        self.move_speed = 0.0
+        self.move_dx = self.move_dy = 0.0
         if self.health == 0:
             return
         self.age += dt
         self.hit_flash = max(0, self.hit_flash - dt)
         if self.player is None or self.player.health == 0:
             return
+        previous_x, previous_y = self.x, self.y
         self.timer = max(0, self.timer - dt)
         if self.phase == 'ready':
             dx, dy = self.player.x - self.x, self.player.y + 65 - self.y
@@ -105,6 +114,12 @@ class Monster:
                 self.strike()
         else:
             self.advance_attack(dt)
+        self.move_dx, self.move_dy = self.x - previous_x, self.y - previous_y
+        distance = hypot(self.move_dx, self.move_dy)
+        # 순간이동을 보행으로 집계하지 않습니다.
+        if dt > 0 and distance < max(80, 900 * dt):
+            self.move_speed = distance / dt
+            self.move_distance += distance
 
     def draw(self):
         if not self.health:
@@ -121,20 +136,44 @@ class Monster:
             draw_circle(self.x, self.y, int(12 + 18 * charge), 255, 182, 80)
             self.draw_warning()
 
+    def movement_frame(self):
+        if self.health <= 0:
+            return 0
+        if self.MOVE_STYLE in ('fly', 'hover'):
+            rate = 12 if type(self).__name__ == 'JadeHornet' else 8 if self.MOVE_STYLE == 'fly' else 6
+            return int(self.age * rate) % 4
+        if self.phase == 'warning':
+            return 0
+        if self.MOVE_STYLE == 'hop':
+            if self.phase != 'ready':
+                return 0
+            elapsed = self.patrol_time % (self.HOP_TIME + self.REST_TIME)
+            return min(3, int(elapsed / self.HOP_TIME * 4)) if elapsed < self.HOP_TIME else 0
+        if self.phase == 'leap':
+            return 2
+        if self.move_speed < .1:
+            return 0
+        return int(self.move_distance / self.STRIDE * 4) % 4
+
     def draw_sprite(self, recoil):
         width, height = self.SIZE
         center_y = self.y + self.FOOT_OFFSET * (self.DRAW_SCALE - 1)
-        height *= self.DRAW_SCALE
-        self.image.clip_composite_draw(0, 0, self.image.w, self.image.h, 0,
-                                      'h' if self.facing < 0 else '',
-                                      self.x + recoil, center_y, width * self.DRAW_SCALE, height)
-        return center_y + height / 2
+        if self.movement is not None:
+            self.movement.draw(self, self.movement_frame(), recoil)
+        else:
+            self.image.clip_composite_draw(0, 0, self.image.w, self.image.h, 0,
+                                          'h' if self.facing < 0 else '',
+                                          self.x + recoil, center_y,
+                                          width * self.DRAW_SCALE, height * self.DRAW_SCALE)
+        return center_y + height * self.DRAW_SCALE / 2
 
     def draw_warning(self):
         pass
 
 
 class ChainHound(Monster):
+    MOVE_STYLE = 'run'
+    STRIDE = 90.0
     SIZE = (164, 130)
     FOOT_OFFSET = 52
     MAX_HEALTH = 75
@@ -162,6 +201,8 @@ class ChainHound(Monster):
 
 
 class Gargoyle(Monster):
+    MOVE_STYLE = 'fly'
+    STRIDE = 110.0
     SIZE = (142, 122)
     RANGE = 400
     WINDUP = 0.65
@@ -186,6 +227,8 @@ class Gargoyle(Monster):
 
 
 class BellExecutioner(Monster):
+    MOVE_STYLE = 'heavy'
+    STRIDE = 110.0
     SIZE = (166, 180)
     DRAW_SCALE = 2.025
     FOOT_OFFSET = 78
@@ -259,6 +302,7 @@ class BellExecutioner(Monster):
 
 
 class ChoirShade(Monster):
+    MOVE_STYLE = 'hover'
     SIZE = (112, 134)
     RANGE = 430
     WINDUP = 1.0

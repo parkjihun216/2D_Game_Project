@@ -109,6 +109,7 @@ class PlayModeTests(unittest.TestCase):
                     patch.object(play_mode, 'SDL_HasEvent', return_value=False), \
                     patch.object(play_mode, 'get_events') as events, patch.object(game_world, 'update') as combat:
                 status.stage = 2
+                status.remaining_seconds.return_value = 180
                 player.ground_y = 200
                 player.health = 63
                 events.return_value = [event(down, p), event(up, p), event(down, p),

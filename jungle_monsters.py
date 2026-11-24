@@ -6,6 +6,8 @@ from monsters import Gargoyle, Monster
 
 
 class BriarJaguar(Monster):
+    MOVE_STYLE = 'run'
+    STRIDE = 85.0
     SIZE = (140, 71)
     FOOT_OFFSET = 34
     RANGE = 300
@@ -38,6 +40,7 @@ class BriarJaguar(Monster):
 
 
 class OrchidMantis(Monster):
+    STRIDE = 45.0
     SIZE = (110, 94)
     FOOT_OFFSET = 46
     RANGE = 145
@@ -69,6 +72,7 @@ class OrchidMantis(Monster):
 
 
 class SporeToad(Monster):
+    MOVE_STYLE = 'hop'
     SIZE = (106, 71)
     FOOT_OFFSET = 34
     MAX_HEALTH = 90
@@ -140,6 +144,8 @@ class JadeHornet(Gargoyle):
 
 
 class RootGuardian(Monster):
+    MOVE_STYLE = 'heavy'
+    STRIDE = 120.0
     SIZE = (154, 162)
     DRAW_SCALE = 2.0
     FOOT_OFFSET = 79

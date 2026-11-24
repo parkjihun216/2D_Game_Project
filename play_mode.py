@@ -17,6 +17,9 @@ from ember_wisp import EmberWisp
 from monsters import BellExecutioner, ChainHound, ChoirShade, Gargoyle
 from jungle_monsters import BriarJaguar, JadeHornet, OrchidMantis, RootGuardian, SporeToad
 from hud import PlayerHUD
+from stage_spawner import StageSpawner
+from monster_movement import MovementAtlas
+from stage_result import StageResult
 import game_world
 
 
@@ -25,6 +28,9 @@ hud = None
 running = False
 intro = None
 p_held = False
+spawner = None
+stage_result = None
+result_elapsed = 0.0
 
 
 def init(player_type=None):
@@ -43,6 +49,9 @@ def init(player_type=None):
 
 
 def _load_stage(stage):
+    global spawner, stage_result, result_elapsed
+    stage_result, result_elapsed = None, 0.0
+    spawner = None
     character.combo.finish()
     enemies = []
     ground = Background.GROUND_Y
@@ -69,13 +78,24 @@ def _load_stage(stage):
     else:
         background = SealedSanctum()
         spawns = ((DemonVergil, 'assets/enemies/human_vergil_actions.png', 1440, ground + DemonVergil.FOOT_OFFSET),)
-    for kind, path, x, y in spawns:
-        enemy = kind(load_image(path), x, y, character)
+    images = {path: load_image(path) for _, path, _, _ in spawns}
+    slam_image = load_image('assets/enemies/bell_executioner_slam.png') if stage == 1 else None
+    movement = None
+    if stage in (1, 2):
+        name = 'lava' if stage == 1 else 'jungle'
+        movement = MovementAtlas(load_image(f'assets/enemies/{name}_movement.png'), stage)
+
+    def create_enemy(point):
+        kind, path, x, y = point
+        enemy = kind(images[path], x, y, character)
+        enemy.movement = movement
         if stage == 3:
             enemy.facing = -1
         if isinstance(enemy, BellExecutioner):
-            enemy.slam_image = load_image('assets/enemies/bell_executioner_slam.png')
-        enemies.append(enemy)
+            enemy.slam_image = slam_image
+        return enemy
+
+    enemies.extend(create_enemy(point) for point in spawns)
     game_world.clear()
     game_world.add_object(background, 0)
     character.platforms = background.platforms
@@ -85,12 +105,14 @@ def _load_stage(stage):
     game_world.add_object(character, 1)
     if stage == 1:
         game_world.add_object(LavaTorrent(character), 1)
+    if stage in (1, 2):
+        spawner = StageSpawner(character, spawns, create_enemy, PlayerHUD.ROUND_SECONDS)
 
 
 def _advance_stage():
     global intro
     stage = hud.stage + 1
-    if stage == 3:
+    if stage == 3 or stage_result is not None:
         character.x, character.y = 480, character.ground_y
         character.velocity_y = 0
         character.ignore_platforms_until_ground = False
@@ -121,6 +143,14 @@ def handle_events():
         elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
             running = False
             break
+        elif stage_result is not None:
+            if (event.type == SDL_KEYDOWN and event.key == SDLK_SPACE
+                    and not getattr(event, 'repeat', False) and result_elapsed >= .5):
+                if stage_result.stage < hud.TOTAL_STAGES:
+                    _advance_stage()
+                else:
+                    running = False
+                break
         elif event.type in (SDL_KEYDOWN, SDL_KEYUP) and event.key == SDLK_p:
             if event.type == SDL_KEYDOWN and not p_held and intro is None and hud.stage < 3:
                 _advance_stage()
@@ -135,7 +165,10 @@ def handle_events():
 
 
 def update(delta_time):
-    global intro
+    global intro, stage_result, result_elapsed
+    if stage_result is not None:
+        result_elapsed += max(0, delta_time)
+        return
     character.combo.update()
     if intro is not None:
         if intro.update(delta_time):
@@ -147,12 +180,22 @@ def update(delta_time):
             intro.close()
             intro = None
         return
+    if character.health > 0 and hud.remaining_seconds() <= 0:
+        character.combo.finish()
+        stage_result = StageResult(hud.stage, character.combo.total_score)
+        result_elapsed = 0.0
+        character.clear_stage_attacks()
+        character.pressed_keys.clear()
+        character.read_direction()
+        return
     if isinstance(character, (Vesper, Nox)):
         delta_time = character.advance_feedback(delta_time)
     if delta_time > 0:
         game_world.update(delta_time)
     if character.health <= 0:
         character.combo.finish()
+    if spawner is not None:
+        spawner.update(hud.remaining_seconds())
     if hud.stage == 3 and character.enemies[0].form == 'transforming':
         hud.pause_timer()
         intro = VergilIntro(transformation=True)
@@ -181,13 +224,20 @@ def draw():
     if intro is not None:
         intro.draw(hud)
     else:
-        _render_world()
+        if stage_result is not None:
+            game_world.render()
+        else:
+            _render_world()
         hud.draw(character)
+        if stage_result is not None:
+            hud.draw_result(stage_result, result_elapsed)
     update_canvas()
 
 
 def finish():
-    global character, hud, running, intro, p_held
+    global character, hud, running, intro, p_held, spawner, stage_result, result_elapsed
+    stage_result, result_elapsed = None, 0.0
+    spawner = None
     if intro is not None:
         intro.close()
     intro, p_held = None, False

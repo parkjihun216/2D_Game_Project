@@ -167,7 +167,7 @@ class EclipseHuntTests(unittest.TestCase):
         p.eclipse_impact()
         self.assertAlmostEqual(p.hitstop_remaining, .025)
         with patch.object(play_mode, 'character', p), patch.object(play_mode, 'intro', None), \
-                patch.object(play_mode, 'hud', SimpleNamespace(stage=1)), \
+                patch.object(play_mode, 'hud', SimpleNamespace(stage=1, remaining_seconds=lambda: 180)), \
                 patch.object(play_mode.game_world, 'update') as update:
             play_mode.update(.01)
             update.assert_not_called()

@@ -6,6 +6,13 @@ def add_object(obj, depth=0):
     world[depth].append(obj)
 
 
+def remove_object(obj):
+    for layer in world:
+        if obj in layer:
+            layer.remove(obj)
+            return
+
+
 def update(delta_time):
     for layer in world:
         for obj in layer:

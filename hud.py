@@ -36,6 +36,9 @@ class PlayerHUD:
     def resume_timer(self):
         self.deadline += monotonic() - self.paused_at
 
+    def remaining_seconds(self):
+        return max(0.0, self.deadline - monotonic())
+
     def close(self):
         TTF_CloseFont(self.timer_font.font)
         TTF_CloseFont(self.stage_font.font)
@@ -69,7 +72,7 @@ class PlayerHUD:
             sheet.opacify(1.0)
 
     def _draw_round_status(self):
-        remaining = max(0, ceil(self.deadline - monotonic()))
+        remaining = ceil(self.remaining_seconds())
         minutes, seconds = divmod(remaining, 60)
         right = get_canvas_width() - self.MARGIN
         top = get_canvas_height() - self.MARGIN
@@ -103,6 +106,39 @@ class PlayerHUD:
             color = tuple(int(channel * fade) for channel in (255, 217, 139))
             self.stage_font.draw(right - 18 - len(bonus) * 13.2,
                                  bottom + 124 + 22 * age, bonus, color)
+
+    def draw_result(self, result, elapsed):
+        cx, cy = get_canvas_width() / 2, get_canvas_height() / 2
+        left, right, bottom, top = cx - 490, cx + 490, cy - 335, cy + 335
+        gold = (231, 196, 132)
+        draw_rectangle(left + 9, bottom - 9, right + 9, top - 9, 7, 8, 14, filled=True)
+        draw_rectangle(left, bottom, right, top, 20, 20, 31, filled=True)
+        draw_rectangle(left, bottom, right, top, *gold)
+        draw_rectangle(left + 24, top - 6, right - 24, top - 3, *gold, filled=True)
+        self.timer_font.draw(cx - 164, top - 65, f'STAGE {result.stage} CLEAR', (255, 243, 214))
+        self.stage_font.draw(cx - 79, top - 111, '3분 생존 성공', gold)
+        self.stage_font.draw(left + 62, cy + 135, 'TOTAL SCORE', gold)
+        score = f'{result.score:,}'
+        self.timer_font.draw(left + 62, cy + 77, score, (255, 247, 228))
+        self.stage_font.draw(left + 62, cy + 25, '마지막 콤보까지 합산한 누적 총점', (173, 174, 193))
+        self.stage_font.draw(right - 254, cy + 167, 'FINAL RANK', gold)
+        row, col = divmod(result.rank_index, 3)
+        sheet = self.combo_ranks
+        x0, x1 = round(col * sheet.w / 3), round((col + 1) * sheet.w / 3)
+        y0, y1 = round(row * sheet.h / 3), round((row + 1) * sheet.h / 3)
+        size = 270 + 35 * max(0, 1 - elapsed / .4)
+        sheet.clip_composite_draw(x0, sheet.h - y1, x1 - x0, y1 - y0, 0, '',
+                                  right - 185, cy + 62, size, size)
+        draw_rectangle(left + 40, cy - 73, right - 40, cy - 72, 83, 72, 63, filled=True)
+        self.stage_font.draw(left + 62, cy - 106, '등급 기준 · 총점', gold)
+        for index, (minimum, rank) in enumerate(result.RANKS):
+            grid_row, grid_col = divmod(index, 3)
+            x, y = left + 62 + grid_col * 290, cy - 149 - grid_row * 41
+            color = (255, 224, 157) if index == result.rank_index else (155, 158, 175)
+            self.stage_font.draw(x, y, f'{rank:3}  {minimum:>6,}+', color)
+        if elapsed >= .5:
+            label = 'Space  다음 스테이지' if result.stage < self.TOTAL_STAGES else 'Space  게임 종료'
+            self.stage_font.draw(cx - 190, bottom + 43, label + '    Esc  종료', (229, 218, 199))
 
     def draw(self, player):
         scale = self.WIDTH / self.frame.w
