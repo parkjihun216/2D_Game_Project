@@ -54,7 +54,7 @@ class PlayModeTests(unittest.TestCase):
         self.assertEqual([call[0] for call in calls.mock_calls],
                          ['clear', 'world', 'hud.draw', 'present'])
 
-    def test_p_enters_jungle_once_and_preserves_player(self):
+    def test_advancing_to_jungle_preserves_player(self):
         event = SimpleNamespace(type=play_mode.SDL_KEYDOWN, key=play_mode.SDLK_p)
         with patch('background.load_image', return_value=Mock(w=200, h=100)), \
                 patch('character.load_image'), patch.object(play_mode, 'load_image'), \
@@ -69,7 +69,7 @@ class PlayModeTests(unittest.TestCase):
             player.health = 65
             player.combo.register_hit()
             self.assertEqual(len(player.enemies), 5)
-            play_mode.handle_events()
+            play_mode._advance_stage()
             self.assertIsInstance(game_world.world[0][0], play_mode.JungleBackground)
             self.assertIs(player.platforms, game_world.world[0][0].platforms)
             self.assertIs(play_mode.character, player)
@@ -97,7 +97,7 @@ class PlayModeTests(unittest.TestCase):
         player.handle_event.assert_called_once_with(key)
         self.assertFalse(play_mode.running)
 
-    def test_second_p_starts_intro_and_only_then_enables_boss_combat(self):
+    def test_boss_intro_and_transformation_pause_combat(self):
         event = lambda kind, key: SimpleNamespace(type=kind, key=key)
         down, up = play_mode.SDL_KEYDOWN, play_mode.SDL_KEYUP
         p = play_mode.SDLK_p
@@ -112,8 +112,8 @@ class PlayModeTests(unittest.TestCase):
                 status.remaining_seconds.return_value = 180
                 player.ground_y = 200
                 player.health = 63
-                events.return_value = [event(down, p), event(up, p), event(down, p),
-                                       event(down, ord('u'))]
+                play_mode._advance_stage()
+                events.return_value = [event(down, ord('u'))]
                 play_mode.handle_events()
                 boss, = player.enemies
                 self.assertIsInstance(boss, play_mode.DemonVergil)
@@ -130,7 +130,7 @@ class PlayModeTests(unittest.TestCase):
                 status.start_stage.assert_called_once_with(3)
                 combat.assert_not_called()
                 status.stage = 3
-                events.return_value = [event(up, p), event(down, p)]
+                events.return_value = [event(up, p)]
                 play_mode.handle_events()
                 self.assertIs(player.enemies[0], boss)
                 play_mode.update(0.016)

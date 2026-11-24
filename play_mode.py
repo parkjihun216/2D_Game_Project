@@ -3,7 +3,7 @@ from math import sin
 
 import pico2d.pico2d as canvas
 from pico2d import (
-    get_events, SDL_QUIT, SDL_KEYDOWN, SDL_KEYUP, SDLK_ESCAPE, SDLK_p, SDLK_SPACE,
+    get_events, SDL_QUIT, SDL_KEYDOWN, SDL_KEYUP, SDLK_ESCAPE, SDLK_p, SDLK_SPACE, SDLK_w,
     SDL_PumpEvents, SDL_HasEvent,
     clear_canvas, update_canvas, load_image,
 )
@@ -20,6 +20,7 @@ from hud import PlayerHUD
 from stage_spawner import StageSpawner
 from monster_movement import MovementAtlas
 from stage_result import StageResult
+from stage_portal import StagePortal, StageTransition
 import game_world
 
 
@@ -31,10 +32,14 @@ p_held = False
 spawner = None
 stage_result = None
 result_elapsed = 0.0
+portal = None
+completed_result = None
+transition = None
 
 
 def init(player_type=None):
-    global character, hud, running, intro, p_held
+    global character, hud, running, intro, p_held, transition
+    transition = None
     if intro is not None:
         intro.close()
     intro, p_held = None, False
@@ -49,7 +54,9 @@ def init(player_type=None):
 
 
 def _load_stage(stage):
-    global spawner, stage_result, result_elapsed
+    global spawner, stage_result, result_elapsed, portal, completed_result, p_held
+    p_held = False
+    portal = completed_result = None
     stage_result, result_elapsed = None, 0.0
     spawner = None
     character.combo.finish()
@@ -130,7 +137,7 @@ def _advance_stage():
 
 
 def handle_events():
-    global running, p_held
+    global running, p_held, stage_result, result_elapsed, transition
     # 설치된 pico2d 1.5.0의 get_events는 SDL_QUIT를 반환하지 않으므로 먼저 확인합니다.
     SDL_PumpEvents()
     if SDL_HasEvent(SDL_QUIT):
@@ -143,17 +150,32 @@ def handle_events():
         elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
             running = False
             break
+        elif transition is not None:
+            continue
         elif stage_result is not None:
             if (event.type == SDL_KEYDOWN and event.key == SDLK_SPACE
                     and not getattr(event, 'repeat', False) and result_elapsed >= .5):
-                if stage_result.stage < hud.TOTAL_STAGES:
-                    _advance_stage()
-                else:
-                    running = False
+                target = stage_result.stage + 1 if stage_result.stage < hud.TOTAL_STAGES else None
+                transition = StageTransition(target)
                 break
+        elif portal is not None:
+            if event.type == SDL_KEYDOWN and event.key == SDLK_w:
+                if not getattr(event, 'repeat', False) and portal.can_enter(character):
+                    stage_result = completed_result
+                    result_elapsed = 0.0
+                    character.clear_stage_attacks()
+                    character.pressed_keys.clear()
+                    character.read_direction()
+                    break
+            elif event.type in (SDL_KEYDOWN, SDL_KEYUP) and event.key == SDLK_p:
+                continue
+            else:
+                character.handle_event(event)
         elif event.type in (SDL_KEYDOWN, SDL_KEYUP) and event.key == SDLK_p:
-            if event.type == SDL_KEYDOWN and not p_held and intro is None and hud.stage < 3:
-                _advance_stage()
+            if (event.type == SDL_KEYDOWN and not p_held and not getattr(event, 'repeat', False)
+                    and intro is None and character.health > 0):
+                # 다음 갱신에서 자연 만료와 동일한 포털 생성 경로를 실행합니다.
+                hud.deadline = 0.0
             p_held = event.type == SDL_KEYDOWN
         elif intro is not None:
             if event.type == SDL_KEYDOWN and event.key == SDLK_SPACE:
@@ -165,11 +187,29 @@ def handle_events():
 
 
 def update(delta_time):
-    global intro, stage_result, result_elapsed
+    global intro, stage_result, result_elapsed, portal, completed_result, spawner, transition, running
+    if transition is not None:
+        transition.update(delta_time)
+        if transition.covered and not transition.loaded:
+            transition.loaded = True
+            if transition.target_stage is not None:
+                _advance_stage()
+            # 전환 순간에는 완전히 덮인 화면을 최소 한 프레임 유지합니다.
+            transition.elapsed = transition.CLOSE_TIME
+        if transition.done:
+            if transition.target_stage is None:
+                running = False
+            elif intro is None:
+                hud.start_stage(transition.target_stage)
+            transition = None
+        return
     if stage_result is not None:
         result_elapsed += max(0, delta_time)
         return
     character.combo.update()
+    if portal is not None:
+        game_world.update(max(0, delta_time))
+        return
     if intro is not None:
         if intro.update(delta_time):
             if intro.transformation:
@@ -182,11 +222,14 @@ def update(delta_time):
         return
     if character.health > 0 and hud.remaining_seconds() <= 0:
         character.combo.finish()
-        stage_result = StageResult(hud.stage, character.combo.total_score)
-        result_elapsed = 0.0
+        completed_result = StageResult(hud.stage, character.combo.total_score)
         character.clear_stage_attacks()
-        character.pressed_keys.clear()
-        character.read_direction()
+        character.enemies.clear()
+        spawner = None
+        portal = StagePortal(character.canvas_width / 2, character.ground_y,
+                             final=hud.stage == hud.TOTAL_STAGES)
+        # 몬스터와 남은 투사체, 용암을 함께 지워 포털로 안전하게 이동합니다.
+        game_world.world[1][:] = [portal, character]
         return
     if isinstance(character, (Vesper, Nox)):
         delta_time = character.advance_feedback(delta_time)
@@ -221,7 +264,7 @@ def _render_world():
 
 def draw():
     clear_canvas()
-    if intro is not None:
+    if intro is not None and transition is None:
         intro.draw(hud)
     else:
         if stage_result is not None:
@@ -229,13 +272,19 @@ def draw():
         else:
             _render_world()
         hud.draw(character)
+        if portal is not None and stage_result is None:
+            portal.draw_prompt(hud.stage_font, character)
         if stage_result is not None:
             hud.draw_result(stage_result, result_elapsed)
+    if transition is not None:
+        transition.draw()
     update_canvas()
 
 
 def finish():
     global character, hud, running, intro, p_held, spawner, stage_result, result_elapsed
+    global portal, completed_result, transition
+    portal = completed_result = transition = None
     stage_result, result_elapsed = None, 0.0
     spawner = None
     if intro is not None:

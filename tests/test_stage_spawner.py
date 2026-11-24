@@ -80,7 +80,7 @@ class StageSpawnerTests(unittest.TestCase):
                         enemy.health = 0
                     play_mode.update(.016)
                     self.assertTrue(all(enemy.health == 0 for enemy in play_mode.character.enemies))
-                    self.assertEqual(play_mode.stage_result.stage, stage)
+                    self.assertEqual(play_mode.completed_result.stage, stage)
                 play_mode._load_stage(3)
                 play_mode.hud.start_stage(3)
                 self.assertIsNone(play_mode.spawner)

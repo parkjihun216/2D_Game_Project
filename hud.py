@@ -137,7 +137,7 @@ class PlayerHUD:
             color = (255, 224, 157) if index == result.rank_index else (155, 158, 175)
             self.stage_font.draw(x, y, f'{rank:3}  {minimum:>6,}+', color)
         if elapsed >= .5:
-            label = 'Space  다음 스테이지' if result.stage < self.TOTAL_STAGES else 'Space  게임 종료'
+            label = 'Space  포털 이동' if result.stage < self.TOTAL_STAGES else 'Space  게임 종료'
             self.stage_font.draw(cx - 190, bottom + 43, label + '    Esc  종료', (229, 218, 199))
 
     def draw(self, player):
