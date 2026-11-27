@@ -46,6 +46,22 @@ class StageResultTests(unittest.TestCase):
                 self.assertEqual(StageResult(1, minimum - 1).rank, StageResult.RANKS[index - 1][1])
         self.assertEqual(StageResult(3, 9999999).rank, 'SSS')
 
+    def test_expanded_stages_have_eastern_spawns_and_central_portals(self):
+        for stage in (1, 2, 3):
+            play_mode._load_stage(stage)
+            play_mode.hud.start_stage(stage)
+            player = play_mode.character
+            self.assertEqual(player.canvas_width, 3840)
+            if stage < 3:
+                self.assertTrue(any(enemy.x > 1920 for enemy in player.enemies))
+                self.assertTrue(any(platform.x > 1920 for platform in player.platforms))
+                player.x = 3700
+                player._move_x(1000)
+                self.assertLess(player.x, 3840)
+                self.assertGreater(player.x, 3700)
+            self.expire()
+            self.assertEqual(play_mode.portal.x, player.canvas_width / 2)
+
     def test_p_expires_current_stage_and_opens_portal_without_advancing(self):
         for stage in (1, 2, 3):
             with self.subTest(stage=stage):

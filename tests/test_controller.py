@@ -384,7 +384,7 @@ class CharacterTests(unittest.TestCase):
                 self.player = game.Character(ground_y=Background.GROUND_Y,
                                              platforms=Background.PLATFORMS)
                 route = sorted((p for p in self.player.platforms
-                                if (p.x - self.player.x) * side >= 0),
+                                if p.x < 1920 and (p.x - self.player.x) * side >= 0),
                                key=lambda p: p.top)
                 for index, platform in enumerate(route):
                     direction = 1 if platform.x > self.player.x else -1

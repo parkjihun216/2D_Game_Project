@@ -3,9 +3,10 @@ import pico2d.pico2d as canvas
 from pico2d import draw_line, draw_rectangle, load_image, load_wav
 
 from monsters import Monster
+from background import Background
 
 
-class SealedSanctum:
+class SealedSanctum(Background):
     platforms = ()
 
     def __init__(self):
@@ -17,7 +18,7 @@ class SealedSanctum:
     def draw(self):
         # 원화 높이의 76%에 있는 회랑 바닥을 게임의 지면(y=200)에 맞춥니다.
         height = (1080 - 200) / 0.76
-        self.image.draw(960, 1080 - height / 2, 1920, height)
+        self.draw_landscape(1080 - height / 2, height)
 
 
 class VergilIntro:

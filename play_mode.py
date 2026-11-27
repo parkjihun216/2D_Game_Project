@@ -1,13 +1,12 @@
-from ctypes import byref
 from math import sin
 
-import pico2d.pico2d as canvas
 from pico2d import (
     get_events, SDL_QUIT, SDL_KEYDOWN, SDL_KEYUP, SDLK_ESCAPE, SDLK_p, SDLK_SPACE, SDLK_w,
     SDL_PumpEvents, SDL_HasEvent,
     clear_canvas, update_canvas, load_image,
 )
-from background import Background, JungleBackground
+from background import Background, JungleBackground, STAGE_WIDTH
+from camera import WorldCamera
 from boss_stage import DemonVergil, SealedSanctum, VergilIntro
 from character import Character
 from vesper import Vesper
@@ -35,6 +34,7 @@ result_elapsed = 0.0
 portal = None
 completed_result = None
 transition = None
+camera = None
 
 
 def init(player_type=None):
@@ -55,6 +55,7 @@ def init(player_type=None):
 
 def _load_stage(stage):
     global spawner, stage_result, result_elapsed, portal, completed_result, p_held
+    global camera
     p_held = False
     portal = completed_result = None
     stage_result, result_elapsed = None, 0.0
@@ -62,12 +63,16 @@ def _load_stage(stage):
     character.combo.finish()
     enemies = []
     ground = Background.GROUND_Y
+    character.canvas_width = STAGE_WIDTH
+    if camera is not None:
+        camera.close()
+    camera = WorldCamera(character.canvas_width)
     lava_spawns = (
         (EmberWisp, 'assets/ember_wisp.png', 730, 360),
         (ChainHound, 'assets/enemies/chain_hound.png', 200, ground + 52),
-        (Gargoyle, 'assets/enemies/gargoyle.png', 1180, 540),
-        (BellExecutioner, 'assets/enemies/bell_executioner.png', 1620, ground + 78),
-        (ChoirShade, 'assets/enemies/choir_shade.png', 410, 625),
+        (Gargoyle, 'assets/enemies/gargoyle.png', 1600, 540),
+        (BellExecutioner, 'assets/enemies/bell_executioner.png', 3500, ground + 78),
+        (ChoirShade, 'assets/enemies/choir_shade.png', 2700, 625),
     )
     if stage == 1:
         background = Background()
@@ -77,10 +82,10 @@ def _load_stage(stage):
         shelf = background.platforms[2]
         spawns = (
             (BriarJaguar, 'assets/enemies/briar_jaguar.png', 240, ground + BriarJaguar.FOOT_OFFSET),
-            (OrchidMantis, 'assets/enemies/orchid_mantis.png', 1380, ground + OrchidMantis.FOOT_OFFSET),
+            (OrchidMantis, 'assets/enemies/orchid_mantis.png', 2680, ground + OrchidMantis.FOOT_OFFSET),
             (SporeToad, 'assets/enemies/spore_toad.png', shelf.x, shelf.top + SporeToad.FOOT_OFFSET),
-            (JadeHornet, 'assets/enemies/jade_hornet.png', 670, 665),
-            (RootGuardian, 'assets/enemies/root_guardian.png', 1740, ground + RootGuardian.FOOT_OFFSET),
+            (JadeHornet, 'assets/enemies/jade_hornet.png', 1750, 665),
+            (RootGuardian, 'assets/enemies/root_guardian.png', 3600, ground + RootGuardian.FOOT_OFFSET),
         )
     else:
         background = SealedSanctum()
@@ -245,21 +250,15 @@ def update(delta_time):
 
 
 def _render_world():
-    if not isinstance(character, (Vesper, Nox)) or character.shake_remaining <= 0:
+    if camera is None:
         game_world.render()
         return
-    # 월드만 흔들고 원래 뷰포트를 복구해 HUD와 다음 프레임에 영향을 주지 않습니다.
-    viewport = canvas.SDL_Rect()
-    canvas.SDL_RenderGetViewport(canvas.renderer, byref(viewport))
-    t = character.shake_remaining
-    offset = int(7 * min(1, t / .12) * sin(t * 155))
-    shifted = canvas.SDL_Rect(viewport.x + offset, viewport.y - offset // 2,
-                              viewport.w, viewport.h)
-    canvas.SDL_RenderSetViewport(canvas.renderer, byref(shifted))
-    try:
-        game_world.render()
-    finally:
-        canvas.SDL_RenderSetViewport(canvas.renderer, byref(viewport))
+    camera.follow(character.x)
+    offset = 0
+    if isinstance(character, (Vesper, Nox)) and character.shake_remaining > 0:
+        t = character.shake_remaining
+        offset = int(7 * min(1, t / .12) * sin(t * 155))
+    camera.render(game_world.render, offset)
 
 
 def draw():
@@ -267,13 +266,10 @@ def draw():
     if intro is not None and transition is None:
         intro.draw(hud)
     else:
-        if stage_result is not None:
-            game_world.render()
-        else:
-            _render_world()
+        _render_world()
         hud.draw(character)
         if portal is not None and stage_result is None:
-            portal.draw_prompt(hud.stage_font, character)
+            portal.draw_prompt(hud.stage_font, character, camera.x if camera else 0)
         if stage_result is not None:
             hud.draw_result(stage_result, result_elapsed)
     if transition is not None:
@@ -283,7 +279,10 @@ def draw():
 
 def finish():
     global character, hud, running, intro, p_held, spawner, stage_result, result_elapsed
-    global portal, completed_result, transition
+    global portal, completed_result, transition, camera
+    if camera is not None:
+        camera.close()
+    camera = None
     portal = completed_result = transition = None
     stage_result, result_elapsed = None, 0.0
     spawner = None

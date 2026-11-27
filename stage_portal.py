@@ -1,16 +1,19 @@
-from math import cos, sin, sqrt, tau
+from math import sin, tau
 
-from pico2d import draw_line, draw_rectangle, get_canvas_height, get_canvas_width
-from eclipse_hunt import arc, stroke
+from pico2d import draw_rectangle, get_canvas_height, get_canvas_width, load_image
+from eclipse_hunt import stroke
 
 
 class StagePortal:
     OPEN_TIME = .65
+    DRAW_HEIGHT = 380
+    FLOOR_ANCHOR = .09
 
     def __init__(self, x, ground_y, final=False):
         self.x, self.ground_y = x, ground_y
         self.final = final
         self.age = 0.0
+        self.image = None
 
     def update(self, dt):
         self.age += max(0, dt)
@@ -21,33 +24,32 @@ class StagePortal:
                 and abs(player.y - self.ground_y) <= 65)
 
     def draw(self):
+        if self.image is None:
+            self.image = load_image('assets/stage_portal.png')
         opening = min(1, self.age / self.OPEN_TIME)
         scale = 1 - (1 - opening) ** 3
-        x, y = self.x, self.ground_y + 125
-        for offset in range(-110, 111):
-            half = 66 * sqrt(max(0, 1 - (offset / 111) ** 2)) * scale
-            draw_line(x - half, y + offset * scale, x + half, y + offset * scale, 9, 19, 31)
-        for radius, color, phase, width in (
-                (78, (42, 95, 148), self.age, 5),
-                (74, (102, 245, 230), -self.age * 1.8, 3),
-                (64, (177, 140, 255), self.age * 2.3, 2)):
-            arc(x, y, radius * scale, color, phase=phase, sweep=tau * .94, squash=1.55, width=width)
-        arc(x, self.ground_y + 4, 103 * scale, (104, 211, 221), squash=.2, width=2)
-        for index in range(14):
-            angle = index * tau / 14 + self.age * .9
-            px = x + cos(angle) * 85 * scale
-            py = y + sin(angle) * 126 * scale
-            stroke(px - 3, py - 5, px + 3, py + 5, (198, 242, 255), 2)
+        if scale <= 0:
+            return
+        height = self.DRAW_HEIGHT * scale
+        width = height * self.image.w / self.image.h
+        # 이미지의 바닥 마법진을 지면에 맞춰 열리는 동안에도 발 위치를 고정합니다.
+        y = self.ground_y + height * (.5 - self.FLOOR_ANCHOR)
+        self.image.opacify(opening * (.97 + .03 * sin(self.age * 3)))
+        try:
+            self.image.draw(self.x, y, width, height)
+        finally:
+            self.image.opacify(1.0)
         for index in range(8):
             t = (self.age * .45 + index / 8) % 1
-            px = x + sin(t * tau + index) * 37 * (1 - t) * scale
-            py = self.ground_y + 28 + t * 188
-            stroke(px, py, px + 3, py + 8, (127, 157, 232), 2)
+            px = self.x + sin(t * tau + index) * width * .16 * (1 - t)
+            py = self.ground_y + height * (.1 + t * .66)
+            color = tuple(int(channel * opening * (1 - t)) for channel in (146, 224, 255))
+            stroke(px, py, px + 2 * scale, py + 6 * scale, color)
 
-    def draw_prompt(self, font, player):
+    def draw_prompt(self, font, player, camera_x=0):
         near = self.can_enter(player)
         text = ('W  최종 결과 확인' if self.final else 'W  다음 스테이지') if near else '중앙 포털에서 W'
-        font.draw(self.x - 100, self.ground_y + 280, text,
+        font.draw(self.x - camera_x - 100, self.ground_y + self.DRAW_HEIGHT * (1 - self.FLOOR_ANCHOR) + 24, text,
                   (225, 255, 243) if near else (161, 212, 228))
 
 
