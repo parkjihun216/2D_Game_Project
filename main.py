@@ -28,26 +28,33 @@ def main():
     open_canvas(1920, 1080)
     try:
         fit_game_window()
+        show_title = True
         while True:
-            if not title_mode.run():
+            if show_title and not title_mode.run():
                 return
             selection = character_select_mode.run()
             if selection is character_select_mode.Navigation.QUIT:
                 return
-            if selection is not character_select_mode.Navigation.BACK:
-                break
-        play_mode.init(selection)
-        previous_time = get_time()
-        while play_mode.running:
-            current_time = get_time()
-            delta_time = min(current_time - previous_time, 0.1)
-            previous_time = current_time
-            play_mode.handle_events()
-            if not play_mode.running:
-                break
-            play_mode.update(delta_time)
-            play_mode.draw()
-            delay(0.01)
+            if selection is character_select_mode.Navigation.BACK:
+                show_title = True
+                continue
+            play_mode.init(selection)
+            previous_time = get_time()
+            while play_mode.running:
+                current_time = get_time()
+                delta_time = min(current_time - previous_time, 0.1)
+                previous_time = current_time
+                play_mode.handle_events()
+                if not play_mode.running:
+                    break
+                play_mode.update(delta_time)
+                play_mode.draw()
+                delay(0.01)
+            completed = play_mode.return_to_selection
+            play_mode.finish()
+            if not completed:
+                return
+            show_title = False
     finally:
         play_mode.finish()
         close_canvas()

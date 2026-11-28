@@ -12,6 +12,7 @@ from pico2d import (
 from character import Character
 from vesper import Vesper
 from nox import Nox
+from play_records import CHARACTER_NAMES, best_record, load_records, score_text
 
 
 class Navigation(Enum):
@@ -45,7 +46,8 @@ def draw_lock(x, y, size, color):
     draw_line(x, y - .14 * size, x, y - .34 * size, *color)
 
 
-def draw(selected, backdrop, previews, portraits, heading, label, small):
+def draw(selected, backdrop, previews, portraits, heading, label, small, records=None):
+    records = records or {}
     clear_canvas()
     draw_rectangle(0, 0, 1919, 1079, 13, 12, 17, filled=True)
     backdrop.draw(960, 540, 1920, 1080)
@@ -59,11 +61,11 @@ def draw(selected, backdrop, previews, portraits, heading, label, small):
         portrait = portraits[slot.portrait]
         if slot.portrait_clip:
             left, bottom, width, height = slot.portrait_clip
-            scale = min(590 / width, 720 / height)
-            portrait.clip_draw(left, bottom, width, height, 1476, 680, width * scale, height * scale)
+            scale = min(590 / width, 590 / height)
+            portrait.clip_draw(left, bottom, width, height, 1476, 615, width * scale, height * scale)
         else:
-            scale = min(590 / portrait.w, 720 / portrait.h)
-            portrait.draw(1476, 680, portrait.w * scale, portrait.h * scale)
+            scale = min(590 / portrait.w, 590 / portrait.h)
+            portrait.draw(1476, 615, portrait.w * scale, portrait.h * scale)
     if slot.description:
         small.draw(144, 891, slot.description, ivory)
     if slot.idle_sheet:
@@ -93,9 +95,23 @@ def draw(selected, backdrop, previews, portraits, heading, label, small):
         if focused:
             draw_rectangle(left, 274, right, 281, *accent, filled=True)
         label.draw(left + 30, 232, entry.name, color)
-        small.draw(left + 32, 176, '플레이 가능' if entry.player_type else '추가 예정', color)
+        record = records.get(entry.player_type.__name__) if entry.player_type else None
+        status = (f'최고 평균  {score_text(record.average)}  ·  {record.rank}' if record else
+                  '완주 기록 없음' if entry.player_type else '추가 예정')
+        small.draw(left + 32, 176, status, color)
         if entry.player_type is None:
             draw_lock(right - 48, 212, 23, color)
+
+    # 캐릭터를 바꿔 선택해도 전체 최고 기록은 고정으로 보여 줍니다.
+    record = best_record(records)
+    draw_rectangle(905, 920, 1810, 1025, 25, 21, 29, filled=True)
+    draw_rectangle(905, 920, 1810, 1025, 137, 110, 72)
+    small.draw(930, 992, '최고 플레이 점수', (230, 197, 139))
+    label.draw(1210, 983, score_text(record.average) if record else '—', ivory)
+    small.draw(1670, 985, record.rank if record else '', (255, 215, 149))
+    detail = (f'{CHARACTER_NAMES[record.character]}  ·  3스테이지 평균 점수' if record else
+              '보스전까지 3스테이지를 완료하면 기록이 남습니다')
+    small.draw(930, 945, detail, (174, 164, 158))
 
     draw_rectangle(0, 0, 1919, 110, 22, 19, 23, filled=True)
     small.draw(108, 56, '좌우 방향키 / A·D   이동', ivory)
@@ -106,6 +122,7 @@ def draw(selected, backdrop, previews, portraits, heading, label, small):
 
 
 def run():
+    records = load_records()
     backdrop = load_image('assets/title_cathedral.png')
     backdrop.opacify(.53)
     previews = {slot.idle_sheet: load_image(slot.idle_sheet) for slot in ROSTER if slot.idle_sheet}
@@ -115,7 +132,7 @@ def run():
     selected = 0
     try:
         while True:
-            draw(selected, backdrop, previews, portraits, heading, label, small)
+            draw(selected, backdrop, previews, portraits, heading, label, small, records)
             SDL_PumpEvents()
             if SDL_HasEvent(SDL_QUIT):
                 return Navigation.QUIT

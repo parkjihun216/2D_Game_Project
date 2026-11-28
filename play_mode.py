@@ -38,10 +38,13 @@ transition = None
 camera = None
 stage_scores = {}
 run_result = None
+return_to_selection = False
 
 
 def init(player_type=None):
     global character, hud, running, intro, p_held, transition, run_result
+    global return_to_selection
+    return_to_selection = False
     transition = None
     run_result = None
     stage_scores.clear()
@@ -215,6 +218,7 @@ def _complete_stage():
 
 def update(delta_time):
     global intro, stage_result, result_elapsed, portal, completed_result, spawner, transition, running
+    global return_to_selection
     if transition is not None:
         transition.update(delta_time)
         if transition.covered and not transition.loaded:
@@ -225,6 +229,7 @@ def update(delta_time):
             transition.elapsed = transition.CLOSE_TIME
         if transition.done:
             if transition.target_stage is None:
+                return_to_selection = True
                 running = False
             elif intro is None:
                 hud.start_stage(transition.target_stage)
@@ -298,6 +303,8 @@ def draw():
 def finish():
     global character, hud, running, intro, p_held, spawner, stage_result, result_elapsed
     global portal, completed_result, transition, camera, run_result
+    global return_to_selection
+    return_to_selection = False
     run_result = None
     stage_scores.clear()
     if camera is not None:

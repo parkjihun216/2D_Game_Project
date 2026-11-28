@@ -186,6 +186,7 @@ class StageResultTests(unittest.TestCase):
             play_mode.handle_events()
             self.finish_transition()
             self.assertFalse(play_mode.running)
+            self.assertTrue(play_mode.return_to_selection)
 
     def test_portal_requires_nearby_ground_position_and_fresh_w_press(self):
         self.expire()

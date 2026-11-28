@@ -142,7 +142,7 @@ class PlayerHUD:
             color = (255, 224, 157) if index == result.rank_index else (155, 158, 175)
             self.stage_font.draw(x, y, f'{rank:3}  {minimum:>6,}+', color)
         if elapsed >= .5:
-            label = 'Space  포털 이동' if result.stage < self.TOTAL_STAGES else 'Space  게임 종료'
+            label = 'Space  포털 이동' if result.stage < self.TOTAL_STAGES else 'Space  캐릭터 선택'
             self.stage_font.draw(cx - 190, bottom + 43, label + '    Esc  종료', (229, 218, 199))
 
     def _draw_run_result(self, result, elapsed):
@@ -182,7 +182,7 @@ class PlayerHUD:
             self.stage_font.draw(left + 55 + col * 380, cy - 170 - row * 39,
                                  f'{rank:3}  {minimum:>6,}+', color)
         if elapsed >= .5:
-            self.stage_font.draw(cx - 190, bottom + 43, 'Space  게임 종료    Esc  종료', (229, 218, 199))
+            self.stage_font.draw(cx - 206, bottom + 43, 'Space  캐릭터 선택으로    Esc  종료', (229, 218, 199))
 
     def draw(self, player):
         scale = self.WIDTH / self.frame.w
