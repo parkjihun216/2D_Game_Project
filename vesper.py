@@ -97,6 +97,7 @@ class SpiritArrow:
 
 
 class Vesper(Character):
+    CRIMSON_ENABLED = False
     TRIGGER_WAVE = AmethystAwakening
     HUMAN_SHEET = 'assets/vesper/human.png'
     DEMON_SHEET = 'assets/vesper/demon.png'

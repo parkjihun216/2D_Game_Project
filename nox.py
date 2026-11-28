@@ -21,6 +21,7 @@ class SpellCast:
 
 
 class Nox(Character):
+    CRIMSON_ENABLED = False
     TRIGGER_WAVE = PactAwakening
     HUMAN_SHEET = 'assets/nox/human.png'
     DEMON_SHEET = 'assets/nox/demon.png'

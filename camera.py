@@ -18,10 +18,11 @@ class WorldCamera:
 
     def render(self, draw_world, shake=0):
         height = canvas.get_canvas_height()
+        target_width = max(self.world_width, self.view_width)
         if self.texture is None:
             self.texture = canvas.SDL_CreateTexture(
                 canvas.renderer, canvas.SDL_PIXELFORMAT_RGBA8888,
-                canvas.SDL_TEXTUREACCESS_TARGET, self.view_width, height)
+                canvas.SDL_TEXTUREACCESS_TARGET, target_width, height)
             if not self.texture:
                 self.texture = None
                 raise RuntimeError('Could not create camera render target')
@@ -33,12 +34,11 @@ class WorldCamera:
         if canvas.SDL_SetRenderTarget(canvas.renderer, self.texture) != 0:
             raise RuntimeError('Could not activate camera render target')
         try:
-            # 창 크기에 따른 축소는 마지막에 한 번만 적용합니다. SDL의 축소된
-            # 음수 뷰포트에서 반전 스프라이트 일부가 잘리는 문제도 방지합니다.
+            # Direct3D는 음수 위치의 뷰포트를 처리하지 못합니다. 전체 월드를
+            # 정상 범위의 텍스처에 그린 뒤 카메라 영역만 잘라 화면에 복사합니다.
             canvas.SDL_RenderSetScale(canvas.renderer, 1, 1)
-            shifted = canvas.SDL_Rect(-self.x + shake, -shake // 2,
-                                      self.world_width, height)
-            canvas.SDL_RenderSetViewport(canvas.renderer, byref(shifted))
+            world_viewport = canvas.SDL_Rect(0, 0, target_width, height)
+            canvas.SDL_RenderSetViewport(canvas.renderer, byref(world_viewport))
             canvas.SDL_SetRenderDrawColor(canvas.renderer, 5, 8, 17, 255)
             canvas.SDL_RenderClear(canvas.renderer)
             draw_world()
@@ -47,7 +47,11 @@ class WorldCamera:
             canvas.SDL_RenderSetScale(canvas.renderer, scale_x.value, scale_y.value)
             canvas.SDL_RenderSetViewport(canvas.renderer, byref(viewport))
         destination = canvas.SDL_Rect(0, 0, self.view_width, height)
-        canvas.SDL_RenderCopy(canvas.renderer, self.texture, None, byref(destination))
+        canvas.SDL_SetRenderDrawColor(canvas.renderer, 5, 8, 17, 255)
+        canvas.SDL_RenderFillRect(canvas.renderer, byref(destination))
+        source = canvas.SDL_Rect(self.x, 0, self.view_width, height)
+        destination.x, destination.y = shake, -(shake // 2)
+        canvas.SDL_RenderCopy(canvas.renderer, self.texture, byref(source), byref(destination))
 
     def close(self):
         if self.texture is not None:

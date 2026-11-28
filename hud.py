@@ -155,6 +155,8 @@ class PlayerHUD:
         self._draw_round_status()
         self._draw_combo(player)
         self._draw_score(player)
+        if getattr(type(player), 'CRIMSON_ENABLED', False):
+            self._draw_crimson_status(player, y - height / 2 - 21)
         skills = getattr(type(player), 'SKILL_HUD', (
             ('O', '월식 사냥', 'eclipse_cooldown'), ('K', '흑월 붕괴', 'black_moon_cooldown')))
         for row, (key, name, attribute) in enumerate(skills):
@@ -164,3 +166,26 @@ class PlayerHUD:
                 self.stage_font.draw(self.MARGIN + 16, y - height / 2 - 21 - row * 28,
                                      f'{key}  {name}  {status}',
                                      (174, 139, 202) if cooldown > .05 else (238, 204, 255))
+
+    def _draw_crimson_status(self, player, y):
+        skill = player.crimson
+        if skill is not None:
+            label, color = 'L  진홍의 심판  ·  시전 중', (255, 207, 174)
+        elif player.demon_remaining > player.DEMON_TIME:
+            label, color = 'L  악마 각성 중', (194, 141, 132)
+        elif player.demon_remaining <= 0:
+            label, color = 'L  악마 변신', (194, 174, 164)
+        elif player.crimson_cooldown > .05:
+            label = f'L  진홍의 심판  {player.crimson_cooldown:.1f}s'
+            color = (190, 129, 123)
+        else:
+            label, color = 'L  진홍의 심판  ·  준비', (255, 179, 142)
+        self.stage_font.draw(self.MARGIN + 16, y, label, color)
+        if skill is not None:
+            phase = ('각성' if skill.age < skill.CHARGE else
+                     '섬광 돌진' if skill.age < skill.RISE_END else
+                     '공중 단죄' if skill.age < skill.DIVE else '지옥 낙하')
+            cx, top = get_canvas_width() / 2, get_canvas_height() - 105
+            self.timer_font.draw(cx - 139, top - 2, '진홍의 심판', (46, 8, 15))
+            self.timer_font.draw(cx - 141, top, '진홍의 심판', (255, 208, 177))
+            self.stage_font.draw(cx - len(phase) * 11, top - 38, phase, (245, 126, 100))

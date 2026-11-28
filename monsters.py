@@ -98,6 +98,8 @@ class Monster:
             return
         self.age += dt
         self.hit_flash = max(0, self.hit_flash - dt)
+        if getattr(self, 'judgment_suspended', False):
+            return
         if self.player is None or self.player.health == 0:
             return
         previous_x, previous_y = self.x, self.y

@@ -6,12 +6,14 @@ from pico2d import (
 from transitions import Machine
 from trigger_shockwave import TriggerShockwave
 from combo import ComboTracker
+from crimson_judgment import CrimsonJudgment
 
 
 class Character:
     # LEC 12: 같은 클래스의 객체들이 이미지를 한 번만 로딩해 공유합니다.
     images = None
     TRIGGER_WAVE = TriggerShockwave
+    CRIMSON_ENABLED = True
 
     SHEET_WIDTH = SHEET_HEIGHT = 1254
     CELL_EDGES = (0, 314, 627, 941, 1254)
@@ -103,6 +105,9 @@ class Character:
         self.ignore_platforms_until_ground = False
         self.demon_remaining = 0.0
         self.trigger_cooldown = 0.0
+        self.crimson = None
+        self.crimson_cooldown = 0.0
+        self.hitstop_remaining = self.shake_remaining = 0.0
         self.face_dir = 1
         self.dir = 0
         self.pressed_keys = []
@@ -129,6 +134,10 @@ class Character:
             }
 
     def clear_stage_attacks(self):
+        if self.crimson is not None:
+            self.crimson.cancel(self)
+            self.crimson = None
+        self.hitstop_remaining = self.shake_remaining = 0.0
         self.shockwave = None
         self.slam_wave_origin = None
         self.slam_hits.clear()
@@ -142,9 +151,35 @@ class Character:
         self.struck.clear()
 
     def take_damage(self, amount):
+        if self.crimson is not None and self.crimson.controlling:
+            return
         if self.hurt_remaining <= 0 and self.health > 0:
             self.health = max(0, self.health - amount)
             self.hurt_remaining = 0.65
+            if self.health == 0:
+                self.clear_stage_attacks()
+
+    def advance_feedback(self, dt):
+        self.shake_remaining = max(0, self.shake_remaining - dt)
+        paused = min(dt, self.hitstop_remaining)
+        self.hitstop_remaining -= paused
+        return dt - paused
+
+    def start_crimson(self):
+        if (not self.CRIMSON_ENABLED or self.health <= 0 or self.crimson is not None
+                or self.crimson_cooldown > 1e-10
+                or not 0 < self.demon_remaining <= self.DEMON_TIME):
+            return
+        if 'crimson' not in self.images:
+            self.images['crimson'] = load_image('assets/dante/crimson_judgment.png')
+            self.images['crimson_fx'] = load_image('assets/dante/crimson_judgment_fx.png')
+        self.shockwave = None
+        self.slam_wave_origin = None
+        self.reset_animation()
+        self.machine.set_state('IDLE')
+        self.velocity_y = 0
+        self.crimson = CrimsonJudgment(self)
+        self.crimson_cooldown = CrimsonJudgment.COOLDOWN
 
     def take_environment_damage(self, amount):
         """Apply continuous hazard damage independently of attack invulnerability."""
@@ -220,11 +255,17 @@ class Character:
                 self.pressed_keys.remove(event.key)
         else:
             # 운영체제의 키 반복 이벤트는 새로운 공격으로 처리하지 않습니다.
-            if event.key in self.pressed_keys:
+            if event.key in self.pressed_keys or getattr(event, 'repeat', False):
                 return
             self.pressed_keys.append(event.key)
 
         self.read_direction()
+        if self.crimson is not None and self.crimson.controlling:
+            return
+        if (self.CRIMSON_ENABLED and event.type == SDL_KEYDOWN
+                and event.key == SDLK_l and self.demon_remaining > 0):
+            self.start_crimson()
+            return
         if self.state in ('IDLE', 'RUN'):
             self._sync_movement()
 
@@ -243,7 +284,7 @@ class Character:
                     self.uppercut_slam_queued = True
                 else:
                     self.slam()
-            elif event.key == SDLK_l and self.trigger_cooldown <= 1e-10:
+            elif event.key == SDLK_l and self.health > 0 and self.trigger_cooldown <= 1e-10:
                 self.demon_remaining = self.MORPH_TIME + self.DEMON_TIME
                 self.trigger_cooldown = self.TRIGGER_COOLDOWN
                 self.shockwave = self.TRIGGER_WAVE(self.x, self.y + 90, self.enemies)
@@ -269,6 +310,9 @@ class Character:
         if self.shockwave is not None and self.shockwave.update(remaining):
             self.shockwave = None
         self.demon_remaining = max(0.0, self.demon_remaining - remaining)
+        self.crimson_cooldown = max(0.0, self.crimson_cooldown - remaining)
+        if self.crimson is not None and self.crimson.controlling:
+            self.demon_remaining = max(.01, self.demon_remaining)
         self.trigger_cooldown = max(0.0, self.trigger_cooldown - remaining)
         self.hurt_remaining = max(0.0, self.hurt_remaining - remaining)
         while remaining > 1e-10:
@@ -277,6 +321,11 @@ class Character:
             remaining -= step
 
     def _update_step(self, dt):
+        if self.crimson is not None:
+            if self.crimson.update(dt, self):
+                self.crimson = None
+            else:
+                return
         if self.slam_wave_origin is not None:
             self.slam_wave_age = min(self.slam_wave_age + dt, self.SLAM_WAVE_DURATION)
             self._hit_slam_wave()
@@ -433,6 +482,9 @@ class Character:
                                       x + direction * offset, y + height * 0.24, width, height)
 
     def draw(self):
+        if self.crimson is not None:
+            self.crimson.draw(self)
+            return
         if self.slam_wave_origin is not None:
             self._draw_slam_wave()
         if self.shockwave is not None:

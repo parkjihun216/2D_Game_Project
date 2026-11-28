@@ -55,18 +55,16 @@ class CharacterTests(unittest.TestCase):
         self.assertEqual(self.player.state, 'THRUST')
         self.assertEqual(self.player.demon_remaining, 0)
 
-    def test_devil_trigger_can_be_recast_after_one_second(self):
+    def test_transformed_l_uses_new_skill_without_refreshing_transformation(self):
         self.press(game.SDLK_l)
-        for _ in range(59):
-            self.player.update(1 / 60)
+        self.player.update(1)
+        remaining = self.player.demon_remaining
         self.release(game.SDLK_l)
-        self.press(game.SDLK_l)
+        with patch.object(game, 'load_image'):
+            self.press(game.SDLK_l)
+        self.assertIsNotNone(self.player.crimson)
         self.assertIsNone(self.player.shockwave)
-        self.player.update(1 / 60)
-        self.release(game.SDLK_l)
-        self.press(game.SDLK_l)
-        self.assertIsNotNone(self.player.shockwave)
-        self.assertEqual(self.player.trigger_cooldown, 1.0)
+        self.assertEqual(self.player.demon_remaining, remaining)
 
     def test_transform_wave_hits_each_nearby_enemy_once_at_cast_location(self):
         x, y = self.player.x, self.player.y + 90
@@ -87,6 +85,7 @@ class CharacterTests(unittest.TestCase):
         self.assertIsNone(self.player.shockwave)
         self.assertEqual([e.health for e in enemies], [60, 60, 100])
         self.player.update(self.player.trigger_cooldown)
+        self.player.demon_remaining = 0
         self.player.x = x
         self.release(game.SDLK_l)
         self.press(game.SDLK_l)

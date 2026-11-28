@@ -236,7 +236,7 @@ def update(delta_time):
         # 몬스터와 남은 투사체, 용암을 함께 지워 포털로 안전하게 이동합니다.
         game_world.world[1][:] = [portal, character]
         return
-    if isinstance(character, (Vesper, Nox)):
+    if isinstance(character, (Character, Vesper, Nox)):
         delta_time = character.advance_feedback(delta_time)
     if delta_time > 0:
         game_world.update(delta_time)
@@ -255,7 +255,7 @@ def _render_world():
         return
     camera.follow(character.x)
     offset = 0
-    if isinstance(character, (Vesper, Nox)) and character.shake_remaining > 0:
+    if isinstance(character, (Character, Vesper, Nox)) and character.shake_remaining > 0:
         t = character.shake_remaining
         offset = int(7 * min(1, t / .12) * sin(t * 155))
     camera.render(game_world.render, offset)
