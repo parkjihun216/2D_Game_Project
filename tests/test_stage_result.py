@@ -2,16 +2,21 @@ import unittest
 from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import play_mode
 from stage_result import StageResult
 from stage_portal import StagePortal, StageTransition
+from play_records import RunResult, load_records
 
 
 class StageResultTests(unittest.TestCase):
     def setUp(self):
         self.now = 100.0
         stack = self.enterContext(ExitStack())
+        self.record_path = Path(stack.enter_context(TemporaryDirectory())) / 'records.json'
+        stack.enter_context(patch('play_records.RECORD_PATH', self.record_path))
         for name in ('character.load_image', 'boss_stage.load_image', 'play_mode.load_image',
                      'play_mode.LavaTorrent', 'hud.load_image', 'hud.load_font', 'hud.TTF_CloseFont',
                      'play_mode.SDL_PumpEvents'):
@@ -246,6 +251,39 @@ class StageResultTests(unittest.TestCase):
         play_mode.init()
         self.assertIsNone(play_mode.stage_result)
         self.assertEqual(play_mode.character.combo.total_score, 0)
+
+    def test_three_completed_stages_use_independent_scores_and_save_average_once(self):
+        for stage, score in enumerate((12000, 24000, 30000), 1):
+            play_mode._load_stage(stage)
+            play_mode.hud.start_stage(stage)
+            self.assertEqual(play_mode.character.combo.total_score, 0)
+            play_mode.character.combo.total_score = score
+            if stage == 3:
+                play_mode.character.enemies[0].health = 0
+                play_mode.update(.016)
+                self.assertGreater(play_mode.hud.remaining_seconds(), 0)
+            else:
+                self.expire()
+            self.enter_portal()
+        result = play_mode.stage_result
+        self.assertIsInstance(result, RunResult)
+        self.assertEqual(result.record.stage_scores, (12000, 24000, 30000))
+        self.assertEqual(result.score, 22000)
+        self.assertEqual(result.rank, 'A')
+        self.assertEqual(load_records(self.record_path)['Character'].average, 22000)
+        with patch('play_mode.save_completed_run') as save:
+            play_mode.update(1)
+            play_mode.update(1)
+            save.assert_not_called()
+        play_mode.init()
+        self.assertEqual(play_mode.stage_scores, {})
+        self.assertIsNone(play_mode.run_result)
+        self.assertEqual(load_records(self.record_path)['Character'].average, 22000)
+
+    def test_partial_play_does_not_write_high_score(self):
+        play_mode.character.combo.total_score = 999999
+        self.expire()
+        self.assertFalse(self.record_path.exists())
 
 
 if __name__ == '__main__':

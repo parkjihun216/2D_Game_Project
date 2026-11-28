@@ -20,6 +20,7 @@ from stage_spawner import StageSpawner
 from monster_movement import MovementAtlas
 from stage_result import StageResult
 from stage_portal import StagePortal, StageTransition
+from play_records import save_completed_run
 import game_world
 
 
@@ -36,11 +37,13 @@ completed_result = None
 transition = None
 camera = None
 stage_scores = {}
+run_result = None
 
 
 def init(player_type=None):
-    global character, hud, running, intro, p_held, transition
+    global character, hud, running, intro, p_held, transition, run_result
     transition = None
+    run_result = None
     stage_scores.clear()
     if intro is not None:
         intro.close()
@@ -168,7 +171,7 @@ def handle_events():
         elif portal is not None:
             if event.type == SDL_KEYDOWN and event.key == SDLK_w:
                 if not getattr(event, 'repeat', False) and portal.can_enter(character):
-                    stage_result = completed_result
+                    stage_result = run_result or completed_result
                     result_elapsed = 0.0
                     character.clear_stage_attacks()
                     character.pressed_keys.clear()
@@ -191,6 +194,23 @@ def handle_events():
                 character.handle_event(event)
         else:
             character.handle_event(event)
+
+
+def _complete_stage():
+    global completed_result, portal, spawner, run_result
+    character.combo.finish()
+    completed_result = StageResult(hud.stage, character.combo.total_score)
+    stage_scores[hud.stage] = completed_result.score
+    if hud.stage == hud.TOTAL_STAGES and set(stage_scores) == {1, 2, 3}:
+        run_result = save_completed_run(type(character).__name__,
+                                       tuple(stage_scores[stage] for stage in (1, 2, 3)))
+    character.clear_stage_attacks()
+    character.enemies.clear()
+    spawner = None
+    portal = StagePortal(character.canvas_width / 2, character.ground_y,
+                         final=hud.stage == hud.TOTAL_STAGES)
+    # 몬스터와 남은 투사체, 용암을 함께 지워 포털로 안전하게 이동합니다.
+    game_world.world[1][:] = [portal, character]
 
 
 def update(delta_time):
@@ -228,16 +248,7 @@ def update(delta_time):
             intro = None
         return
     if character.health > 0 and hud.remaining_seconds() <= 0:
-        character.combo.finish()
-        completed_result = StageResult(hud.stage, character.combo.total_score)
-        stage_scores[hud.stage] = completed_result.score
-        character.clear_stage_attacks()
-        character.enemies.clear()
-        spawner = None
-        portal = StagePortal(character.canvas_width / 2, character.ground_y,
-                             final=hud.stage == hud.TOTAL_STAGES)
-        # 몬스터와 남은 투사체, 용암을 함께 지워 포털로 안전하게 이동합니다.
-        game_world.world[1][:] = [portal, character]
+        _complete_stage()
         return
     if isinstance(character, (Character, Vesper, Nox)):
         delta_time = character.advance_feedback(delta_time)
@@ -247,6 +258,10 @@ def update(delta_time):
         character.combo.finish()
     if spawner is not None:
         spawner.update(hud.remaining_seconds())
+    if (hud.stage == 3 and character.health > 0 and character.enemies
+            and character.enemies[0].health <= 0):
+        _complete_stage()
+        return
     if hud.stage == 3 and character.enemies[0].form == 'transforming':
         hud.pause_timer()
         intro = VergilIntro(transformation=True)
@@ -282,7 +297,8 @@ def draw():
 
 def finish():
     global character, hud, running, intro, p_held, spawner, stage_result, result_elapsed
-    global portal, completed_result, transition, camera
+    global portal, completed_result, transition, camera, run_result
+    run_result = None
     stage_scores.clear()
     if camera is not None:
         camera.close()

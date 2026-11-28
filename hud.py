@@ -1,6 +1,8 @@
 from importlib.resources import files
 from math import ceil, sin, tau
 from time import monotonic
+from play_records import RunResult, score_text
+from stage_result import StageResult
 
 from pico2d import (
     TTF_CloseFont, draw_rectangle, get_canvas_height, get_canvas_width, load_font, load_image,
@@ -108,6 +110,9 @@ class PlayerHUD:
                                  bottom + 124 + 22 * age, bonus, color)
 
     def draw_result(self, result, elapsed):
+        if isinstance(result, RunResult):
+            self._draw_run_result(result, elapsed)
+            return
         cx, cy = get_canvas_width() / 2, get_canvas_height() / 2
         left, right, bottom, top = cx - 490, cx + 490, cy - 335, cy + 335
         gold = (231, 196, 132)
@@ -139,6 +144,45 @@ class PlayerHUD:
         if elapsed >= .5:
             label = 'Space  포털 이동' if result.stage < self.TOTAL_STAGES else 'Space  게임 종료'
             self.stage_font.draw(cx - 190, bottom + 43, label + '    Esc  종료', (229, 218, 199))
+
+    def _draw_run_result(self, result, elapsed):
+        cx, cy = get_canvas_width() / 2, get_canvas_height() / 2
+        left, right, bottom, top = cx - 610, cx + 610, cy - 370, cy + 370
+        gold = (231, 196, 132)
+        draw_rectangle(left, bottom, right, top, 17, 19, 29, filled=True)
+        draw_rectangle(left, bottom, right, top, *gold)
+        draw_rectangle(left + 24, top - 6, right - 24, top - 3, *gold, filled=True)
+        self.timer_font.draw(cx - 175, top - 58, 'ALL STAGES CLEAR', (255, 239, 203))
+        message = ('최고 플레이 점수 갱신!' if result.new_best else '3스테이지 플레이 완료')
+        if not result.saved:
+            message = '기록 파일을 저장하지 못했습니다'
+        self.stage_font.draw(cx - len(message) * 11, top - 103, message, gold)
+        self.stage_font.draw(left + 55, cy + 179, '스테이지별 점수', gold)
+        for index, score in enumerate(result.record.stage_scores):
+            y = cy + 121 - index * 63
+            name = f'STAGE {index + 1}' + ('  BOSS' if index == 2 else '')
+            self.stage_font.draw(left + 55, y, name, (178, 183, 201))
+            self.stage_font.draw(left + 245, y, score_text(score), (255, 239, 215))
+        self.stage_font.draw(cx - 90, cy + 179, '최종 평균 점수', gold)
+        self.timer_font.draw(cx - 90, cy + 110, score_text(result.score), (255, 245, 224))
+        self.stage_font.draw(cx - 90, cy + 54, '(1 + 2 + 3스테이지 점수) / 3', (160, 166, 187))
+        self.stage_font.draw(right - 240, cy + 179, 'FINAL RANK', gold)
+        row, col = divmod(result.rank_index, 3)
+        sheet = self.combo_ranks
+        x0, x1 = round(col * sheet.w / 3), round((col + 1) * sheet.w / 3)
+        y0, y1 = round(row * sheet.h / 3), round((row + 1) * sheet.h / 3)
+        size = 220 + 25 * max(0, 1 - elapsed / .4)
+        sheet.clip_composite_draw(x0, sheet.h - y1, x1 - x0, y1 - y0, 0, '',
+                                  right - 170, cy + 55, size, size)
+        draw_rectangle(left + 40, cy - 94, right - 40, cy - 93, 83, 72, 63, filled=True)
+        self.stage_font.draw(left + 55, cy - 126, '등급 기준 · 3스테이지 평균', gold)
+        for index, (minimum, rank) in enumerate(StageResult.RANKS):
+            row, col = divmod(index, 3)
+            color = (255, 224, 157) if index == result.rank_index else (155, 158, 175)
+            self.stage_font.draw(left + 55 + col * 380, cy - 170 - row * 39,
+                                 f'{rank:3}  {minimum:>6,}+', color)
+        if elapsed >= .5:
+            self.stage_font.draw(cx - 190, bottom + 43, 'Space  게임 종료    Esc  종료', (229, 218, 199))
 
     def draw(self, player):
         scale = self.WIDTH / self.frame.w
