@@ -132,6 +132,18 @@ class ComboTests(unittest.TestCase):
         self.assertEqual(self.combo.total_score, 200)
         self.assertEqual(ComboTracker().total_score, 0)
 
+    def test_stage_reset_clears_score_active_combo_and_award_popup(self):
+        self.combo.register_hit()
+        self.combo.finish()
+        self.combo.register_hit()
+        self.combo.reset_stage()
+        self.now += 2
+        self.assertEqual(self.combo.snapshot()[0], 0)
+        self.assertEqual(self.combo.score_snapshot(), (0, 0, 0))
+        self.combo.register_hit()
+        self.combo.finish()
+        self.assertEqual(self.combo.total_score, 100)
+
     def test_score_ui_shows_total_and_temporary_award_after_rank_disappears(self):
         status = self.make_hud()
         with patch('hud.draw_rectangle'), patch('hud.get_canvas_width', return_value=1920):

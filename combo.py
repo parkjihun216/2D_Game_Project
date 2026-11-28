@@ -23,6 +23,12 @@ class ComboTracker:
         self._count = 0
         self.last_hit = None
 
+    def reset_stage(self):
+        self.reset()
+        self.total_score = 0
+        self.last_award = 0
+        self.awarded_at = None
+
     def snapshot(self):
         """Return count, remaining seconds and hit age using real elapsed time."""
         now = self.clock()

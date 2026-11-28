@@ -35,11 +35,13 @@ portal = None
 completed_result = None
 transition = None
 camera = None
+stage_scores = {}
 
 
 def init(player_type=None):
     global character, hud, running, intro, p_held, transition
     transition = None
+    stage_scores.clear()
     if intro is not None:
         intro.close()
     intro, p_held = None, False
@@ -60,7 +62,7 @@ def _load_stage(stage):
     portal = completed_result = None
     stage_result, result_elapsed = None, 0.0
     spawner = None
-    character.combo.finish()
+    character.combo.reset_stage()
     enemies = []
     ground = Background.GROUND_Y
     character.canvas_width = STAGE_WIDTH
@@ -228,6 +230,7 @@ def update(delta_time):
     if character.health > 0 and hud.remaining_seconds() <= 0:
         character.combo.finish()
         completed_result = StageResult(hud.stage, character.combo.total_score)
+        stage_scores[hud.stage] = completed_result.score
         character.clear_stage_attacks()
         character.enemies.clear()
         spawner = None
@@ -280,6 +283,7 @@ def draw():
 def finish():
     global character, hud, running, intro, p_held, spawner, stage_result, result_elapsed
     global portal, completed_result, transition, camera
+    stage_scores.clear()
     if camera is not None:
         camera.close()
     camera = None

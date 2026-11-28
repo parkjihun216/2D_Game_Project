@@ -117,10 +117,10 @@ class PlayerHUD:
         draw_rectangle(left + 24, top - 6, right - 24, top - 3, *gold, filled=True)
         self.timer_font.draw(cx - 164, top - 65, f'STAGE {result.stage} CLEAR', (255, 243, 214))
         self.stage_font.draw(cx - 79, top - 111, '3분 생존 성공', gold)
-        self.stage_font.draw(left + 62, cy + 135, 'TOTAL SCORE', gold)
+        self.stage_font.draw(left + 62, cy + 135, 'STAGE SCORE', gold)
         score = f'{result.score:,}'
         self.timer_font.draw(left + 62, cy + 77, score, (255, 247, 228))
-        self.stage_font.draw(left + 62, cy + 25, '마지막 콤보까지 합산한 누적 총점', (173, 174, 193))
+        self.stage_font.draw(left + 62, cy + 25, '이번 스테이지의 마지막 콤보까지 합산', (173, 174, 193))
         self.stage_font.draw(right - 254, cy + 167, 'FINAL RANK', gold)
         row, col = divmod(result.rank_index, 3)
         sheet = self.combo_ranks

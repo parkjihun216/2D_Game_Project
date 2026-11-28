@@ -137,7 +137,7 @@ class StageResultTests(unittest.TestCase):
             self.expire()
         self.assertIsNone(play_mode.stage_result)
 
-    def test_result_blocks_attacks_and_space_advances_with_score_preserved(self):
+    def test_result_blocks_attacks_and_next_stage_resets_score_but_keeps_result(self):
         play_mode.character.combo.total_score = 10000
         self.expire()
         self.enter_portal()
@@ -156,7 +156,9 @@ class StageResultTests(unittest.TestCase):
             world.assert_not_called()
         self.assertIsNone(play_mode.stage_result)
         self.assertEqual(play_mode.hud.stage, 2)
-        self.assertEqual(play_mode.character.combo.total_score, 10000)
+        self.assertEqual(play_mode.character.combo.total_score, 0)
+        self.assertEqual(play_mode.stage_scores, {1: 10000})
+        self.assertEqual(play_mode.character.combo.score_snapshot()[:2], (0, 0))
         self.assertEqual(play_mode.hud.remaining_seconds(), 180)
 
     def test_second_stage_result_leads_to_boss_intro_and_final_result_exits(self):
