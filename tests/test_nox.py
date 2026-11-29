@@ -226,7 +226,7 @@ class NoxTests(unittest.TestCase):
         p.update(30)
         self.assertEqual(p.demon_remaining, 0)
 
-    def test_transform_repeats_cooldown_and_death_guard(self):
+    def test_transform_then_new_l_ultimate_and_death_guard(self):
         p = self.player
         self.event(SDLK_l)
         first = p.shockwave
@@ -237,9 +237,13 @@ class NoxTests(unittest.TestCase):
         self.tap(SDLK_l)
         self.assertIs(p.shockwave, first)
         p.update(.81)
-        self.tap(SDLK_l)
-        self.assertIsNot(p.shockwave, first)
-        self.assertAlmostEqual(p.demon_remaining, 30.32)
+        remaining = p.demon_remaining
+        with patch('nox.load_image'):
+            self.tap(SDLK_l)
+        self.assertIsNotNone(p.apocalypse)
+        self.assertIsNone(p.shockwave)
+        self.assertEqual(p.demon_remaining, remaining)
+        p.clear_stage_attacks()
         p.demon_remaining = 0
         p.take_damage(1000)
         self.tap(SDLK_l)

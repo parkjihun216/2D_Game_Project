@@ -9,6 +9,7 @@ from pico2d import (
 from character import Character
 from eclipse_hunt import arc, faded
 from nox_magic import PactAwakening, RiftEcho, RuneBolt, RuneJudgment, page, rune_circle
+from abyssal_apocalypse import AbyssalApocalypse
 
 
 @dataclass
@@ -36,7 +37,8 @@ class Nox(Character):
                   'judgment': (.28, .52)}
     COOLDOWNS = {'lance': 1.8, 'blink': 1.3, 'judgment': 3.8}
     SKILL_HUD = (('I', '룬 랜스', 'lance_cooldown'), ('O', '금서 이동', 'blink_cooldown'),
-                 ('K', '금서의 심판', 'judgment_cooldown'))
+                 ('K', '금서의 심판', 'judgment_cooldown'),
+                 ('L', '심연의 묵시록', 'apocalypse_cooldown'))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -47,11 +49,25 @@ class Nox(Character):
         self.lance_cooldown = self.blink_cooldown = self.judgment_cooldown = 0.0
         self.hitstop_remaining = self.shake_remaining = 0.0
         self.magic_age = 0.0
+        self.apocalypse = None
+        self.apocalypse_cooldown = 0.0
 
     def _load_images(self):
         self.images = {'human': load_image(self.HUMAN_SHEET), 'demon': load_image(self.DEMON_SHEET)}
 
     def handle_event(self, event):
+        if self.apocalypse is not None and event.type in (SDL_KEYDOWN, SDL_KEYUP):
+            if event.type == SDL_KEYUP and event.key in self.pressed_keys:
+                self.pressed_keys.remove(event.key)
+            elif event.type == SDL_KEYDOWN and event.key not in self.pressed_keys:
+                self.pressed_keys.append(event.key)
+            self.read_direction()
+            return
+        if event.type == SDL_KEYDOWN and event.key == SDLK_l and self.demon_remaining > 0:
+            if event.key not in self.pressed_keys and not getattr(event, 'repeat', False):
+                self.pressed_keys.append(event.key)
+                self.start_apocalypse()
+            return
         if event.type == SDL_KEYDOWN and event.key == SDLK_l and self.health <= 0:
             return
         if event.type == SDL_KEYDOWN and event.key in self.SPELL_KEYS:
@@ -68,12 +84,38 @@ class Nox(Character):
             return
         super().handle_event(event)
 
+    def start_apocalypse(self):
+        if (self.health <= 0 or self.apocalypse is not None or self.apocalypse_cooldown > 1e-10
+                or not 0 < self.demon_remaining <= self.DEMON_TIME):
+            return
+        if 'apocalypse' not in self.images:
+            self.images['apocalypse'] = load_image('assets/nox/abyssal_apocalypse.png')
+            self.images['apocalypse_fx'] = load_image('assets/nox/abyssal_apocalypse_fx.png')
+        self.cast = self.shockwave = self.jump_ring = None
+        self.bolts.clear()
+        self.impacts.clear()
+        self.judgments.clear()
+        self.rifts.clear()
+        self.machine.set_state('IDLE')
+        self.reset_animation()
+        self.velocity_y = 0
+        self.apocalypse = AbyssalApocalypse(self)
+        self.apocalypse_cooldown = AbyssalApocalypse.COOLDOWN
+
+    def update(self, dt):
+        super().update(dt)
+        if self.apocalypse is not None:
+            self.demon_remaining = max(.01, self.demon_remaining)
+
     def start_jump_fx(self):
         super().start_jump_fx()
         self.jump_ring = self.x, self.y
         self.jump_ring_age = 0.0
 
     def clear_stage_attacks(self):
+        if self.apocalypse is not None:
+            self.apocalypse.cancel(self)
+            self.apocalypse = None
         super().clear_stage_attacks()
         self.jump_ring = None
         self.cast = None
@@ -85,6 +127,8 @@ class Nox(Character):
         self.hitstop_remaining = self.shake_remaining = 0.0
 
     def take_damage(self, amount):
+        if self.apocalypse is not None and self.apocalypse.controlling:
+            return
         if self.cast and self.cast.kind == 'blink' and self.cast.age < .18:
             return
         super().take_damage(amount)
@@ -122,11 +166,16 @@ class Nox(Character):
                                            sin(angle + spread), damage, lance))
 
     def _update_step(self, dt):
-        super()._update_step(dt)
         self.magic_age += dt
+        self.apocalypse_cooldown = max(0, self.apocalypse_cooldown - dt)
         for kind in self.COOLDOWNS:
             attribute = kind + '_cooldown'
             setattr(self, attribute, max(0, getattr(self, attribute) - dt))
+        if self.apocalypse is not None:
+            if self.apocalypse.update(dt, self):
+                self.apocalypse = None
+            return
+        super()._update_step(dt)
         self.impacts = [impact for impact in self.impacts if impact.update(dt)]
         self.rifts = [rift for rift in self.rifts if rift.update(dt)]
         self.bolts = [bolt for bolt in self.bolts if bolt.update(dt, self)]
@@ -168,6 +217,9 @@ class Nox(Character):
             sheet.opacify(1)
 
     def draw(self):
+        if self.apocalypse is not None:
+            self.apocalypse.draw(self)
+            return
         if self.shockwave:
             self.shockwave.draw()
         if self.demon_remaining > 0:

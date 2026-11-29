@@ -78,7 +78,7 @@ def draw(selected, backdrop, previews, portraits, heading, label, small, records
         if slot.player_type is Vesper:
             small.draw(144, 891, 'U  활 사격     L  악마 변신 / 화살비', ivory)
         elif slot.player_type is Nox:
-            small.draw(144, 845, 'U  마법     L  악마 변신', ivory)
+            small.draw(144, 845, 'U  마법     L  악마 변신 / 심연의 묵시록', ivory)
     elif slot.portrait_clip:
         portrait.clip_draw(550, 0, 475, 1024, 686, 610, 320, 690)
     else:

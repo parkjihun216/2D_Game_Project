@@ -286,6 +286,47 @@ class StageResultTests(unittest.TestCase):
         self.expire()
         self.assertFalse(self.record_path.exists())
 
+    def test_nox_ultimate_is_canceled_and_captives_released_when_stage_ends(self):
+        with patch('nox.load_image'):
+            play_mode.init(play_mode.Nox)
+            player = play_mode.character
+            enemy = player.enemies[0]
+            enemy.x, enemy.y, enemy.health = player.x + 300, 280, 1000
+            player.demon_remaining = 30
+            player.start_apocalypse()
+            player.update(1)
+            self.assertTrue(enemy.judgment_suspended)
+            self.expire()
+            self.assertIsNone(player.apocalypse)
+            self.assertFalse(enemy.judgment_suspended)
+            self.assertEqual(enemy.y, 280)
+            self.assertIsNotNone(play_mode.portal)
+
+    def test_boss_transformation_cutscene_pauses_and_resumes_nox_ultimate(self):
+        with patch('nox.load_image'):
+            play_mode.init(play_mode.Nox)
+            play_mode._load_stage(3)
+            play_mode.hud.start_stage(3)
+            player = play_mode.character
+            boss = player.enemies[0]
+            boss.x, boss.health = player.x + 300, 310
+            player.demon_remaining = 30
+            player.start_apocalypse()
+            player.update(.5)
+            self.assertEqual(boss.form, 'transforming')
+            play_mode.update(.016)
+            self.assertTrue(play_mode.intro.transformation)
+            age = player.apocalypse.age
+            play_mode.update(1)
+            self.assertEqual(player.apocalypse.age, age)
+            play_mode.update(4)
+            self.assertIsNone(play_mode.intro)
+            self.assertEqual(boss.form, 'demon')
+            for _ in range(40):
+                play_mode.update(.1)
+            self.assertIsNone(player.apocalypse)
+            self.assertLess(boss.health, 298)
+
 
 if __name__ == '__main__':
     unittest.main()

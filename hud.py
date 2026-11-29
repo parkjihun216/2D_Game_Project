@@ -207,9 +207,23 @@ class PlayerHUD:
             cooldown = getattr(player, attribute, None)
             if cooldown is not None:
                 status = f'{cooldown:.1f}s' if cooldown > .05 else '준비'
+                if attribute == 'apocalypse_cooldown':
+                    if player.apocalypse is not None:
+                        status = '시전 중'
+                    elif player.demon_remaining > player.DEMON_TIME:
+                        status = '각성 중'
+                    elif player.demon_remaining <= 0:
+                        status = '악마화 후 사용'
                 self.stage_font.draw(self.MARGIN + 16, y - height / 2 - 21 - row * 28,
                                      f'{key}  {name}  {status}',
                                      (174, 139, 202) if cooldown > .05 else (238, 204, 255))
+        apocalypse = getattr(player, 'apocalypse', None)
+        if apocalypse is not None:
+            cx, top = get_canvas_width() / 2, get_canvas_height() - 105
+            self.timer_font.draw(cx - 184, top - 2, '심연의 묵시록', (5, 29, 25))
+            self.timer_font.draw(cx - 186, top, '심연의 묵시록', (209, 255, 227))
+            self.stage_font.draw(cx - len(apocalypse.phase) * 11, top - 38,
+                                 apocalypse.phase, (181, 224, 172))
 
     def _draw_crimson_status(self, player, y):
         skill = player.crimson
