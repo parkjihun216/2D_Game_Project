@@ -2,6 +2,7 @@ from math import sin
 
 from pico2d import (
     get_events, SDL_QUIT, SDL_KEYDOWN, SDL_KEYUP, SDLK_ESCAPE, SDLK_p, SDLK_SPACE, SDLK_w,
+    SDLK_RETURN, SDLK_KP_ENTER, SDLK_LEFT, SDLK_RIGHT, SDLK_a, SDLK_d,
     SDL_PumpEvents, SDL_HasEvent,
     clear_canvas, update_canvas, load_image,
 )
@@ -39,6 +40,9 @@ camera = None
 stage_scores = {}
 run_result = None
 return_to_selection = False
+game_over = False
+game_over_elapsed = 0.0
+game_over_choice = 0
 
 
 def init(player_type=None):
@@ -64,6 +68,8 @@ def init(player_type=None):
 def _load_stage(stage):
     global spawner, stage_result, result_elapsed, portal, completed_result, p_held
     global camera
+    global game_over, game_over_elapsed, game_over_choice
+    game_over, game_over_elapsed, game_over_choice = False, 0.0, 0
     p_held = False
     portal = completed_result = None
     stage_result, result_elapsed = None, 0.0
@@ -151,6 +157,7 @@ def _advance_stage():
 
 def handle_events():
     global running, p_held, stage_result, result_elapsed, transition
+    global game_over_choice, return_to_selection
     # 설치된 pico2d 1.5.0의 get_events는 SDL_QUIT를 반환하지 않으므로 먼저 확인합니다.
     SDL_PumpEvents()
     if SDL_HasEvent(SDL_QUIT):
@@ -163,6 +170,18 @@ def handle_events():
         elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
             running = False
             break
+        elif game_over:
+            if event.type != SDL_KEYDOWN or getattr(event, 'repeat', False):
+                continue
+            if event.key in (SDLK_LEFT, SDLK_RIGHT, SDLK_a, SDLK_d):
+                game_over_choice = 1 - game_over_choice
+            elif event.key in (SDLK_RETURN, SDLK_KP_ENTER, SDLK_SPACE) and game_over_elapsed >= .6:
+                if game_over_choice == 0:
+                    _retry_stage()
+                else:
+                    return_to_selection = True
+                    running = False
+                break
         elif transition is not None:
             continue
         elif stage_result is not None:
@@ -199,6 +218,33 @@ def handle_events():
             character.handle_event(event)
 
 
+def _enter_game_over():
+    global game_over, game_over_elapsed, game_over_choice, intro, spawner
+    global transition, stage_result, completed_result, portal
+    game_over, game_over_elapsed, game_over_choice = True, 0.0, 0
+    if intro is not None:
+        intro.close()
+    intro = spawner = transition = stage_result = completed_result = portal = None
+    character.combo.finish()
+    character.clear_stage_attacks()
+    character.pressed_keys.clear()
+    character.read_direction()
+
+
+def _retry_stage():
+    global character, intro, return_to_selection
+    stage, player_type = hud.stage, type(character)
+    character.clear_stage_attacks()
+    character = player_type(ground_y=Background.GROUND_Y, enemies=[])
+    _load_stage(stage)
+    stage_scores.pop(stage, None)
+    hud.start_stage(stage)
+    return_to_selection = False
+    if stage == 3:
+        character.x = 480
+        intro = VergilIntro()
+
+
 def _complete_stage():
     global completed_result, portal, spawner, run_result
     character.combo.finish()
@@ -219,6 +265,12 @@ def _complete_stage():
 def update(delta_time):
     global intro, stage_result, result_elapsed, portal, completed_result, spawner, transition, running
     global return_to_selection
+    global game_over_elapsed
+    if not game_over and character.health <= 0:
+        _enter_game_over()
+    if game_over:
+        game_over_elapsed += max(0, delta_time)
+        return
     if transition is not None:
         transition.update(delta_time)
         if transition.covered and not transition.loaded:
@@ -260,7 +312,8 @@ def update(delta_time):
     if delta_time > 0:
         game_world.update(delta_time)
     if character.health <= 0:
-        character.combo.finish()
+        _enter_game_over()
+        return
     if spawner is not None:
         spawner.update(hud.remaining_seconds())
     if (hud.stage == 3 and character.health > 0 and character.enemies
@@ -286,6 +339,10 @@ def _render_world():
 
 def draw():
     clear_canvas()
+    if game_over:
+        hud.draw_game_over(game_over_elapsed, game_over_choice, hud.stage)
+        update_canvas()
+        return
     if intro is not None and transition is None:
         intro.draw(hud)
     else:
@@ -304,6 +361,8 @@ def finish():
     global character, hud, running, intro, p_held, spawner, stage_result, result_elapsed
     global portal, completed_result, transition, camera, run_result
     global return_to_selection
+    global game_over, game_over_elapsed, game_over_choice
+    game_over, game_over_elapsed, game_over_choice = False, 0.0, 0
     return_to_selection = False
     run_result = None
     stage_scores.clear()

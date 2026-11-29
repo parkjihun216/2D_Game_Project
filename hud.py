@@ -25,6 +25,7 @@ class PlayerHUD:
         font_path = files('pico2d').joinpath('data', 'ConsolaMalgun.ttf')
         self.timer_font = load_font(str(font_path), 42)
         self.stage_font = load_font(str(font_path), 22)
+        self.game_over_font = load_font(str(font_path), 100)
         self.combo_ranks = load_image('assets/hud/combo_ranks.png')
         self.start_stage(1)
 
@@ -44,6 +45,30 @@ class PlayerHUD:
     def close(self):
         TTF_CloseFont(self.timer_font.font)
         TTF_CloseFont(self.stage_font.font)
+        TTF_CloseFont(self.game_over_font.font)
+
+    def draw_game_over(self, elapsed, selected, stage):
+        width, height = get_canvas_width(), get_canvas_height()
+        cx, cy = width / 2, height / 2
+        draw_rectangle(0, 0, width, height, 0, 0, 0, filled=True)
+        fade = min(1, max(0, elapsed / .45))
+        color = tuple(round(c * fade) for c in (222, 57, 65))
+        self.game_over_font.draw(cx - 270, cy + 130, 'GAME OVER', color)
+        if elapsed < .6:
+            return
+        self.stage_font.draw(cx - 165, cy + 57, f'STAGE {stage}  ·  다시 도전하시겠습니까?', (164, 159, 166))
+        for index, label in enumerate(('재도전', '캐릭터 선택')):
+            x = cx - 230 + index * 460
+            active = index == selected
+            draw_rectangle(x - 205, cy - 95, x + 205, cy - 5,
+                           *( (44, 13, 19) if active else (12, 12, 16)), filled=True)
+            draw_rectangle(x - 205, cy - 95, x + 205, cy - 5,
+                           *( (222, 57, 65) if active else (55, 49, 58)))
+            self.timer_font.draw(x - len(label) * 21, cy - 50, label,
+                                 (255, 228, 218) if active else (147, 143, 152))
+        description = '현재 스테이지를 체력과 점수부터 새로 시작합니다' if selected == 0 else '캐릭터를 다시 골라 1스테이지부터 시작합니다'
+        self.stage_font.draw(cx - len(description) * 11, cy - 143, description, (165, 154, 155))
+        self.stage_font.draw(cx - 250, cy - 215, '좌우 / A·D  선택    Enter / Space  확인    Esc  종료', (119, 115, 124))
 
     def _draw_combo(self, player):
         count, remaining, age = player.combo.snapshot()
